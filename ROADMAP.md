@@ -40,7 +40,10 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [ ] A9 Dunes (dark sand fields in low ground) and layered cliffs (strata bands on steep slopes) in the terrain shader.
 - [ ] A10 One-minute automated test: random fly, land, walk; report frame times; check no NaN/console errors.
       (Partial, 8 Dec: 500 random flight frames + landing + 600 walking frames, no NaN, no console errors,
-      simulation 1.0-1.4 ms per frame. Still to do: full render frame times in a real, visible browser tab.)
+      simulation 1.0-1.4 ms per frame. Real Chrome on an AMD Radeon 740M (integrated), live site, on foot:
+      before 57 ms/frame (17 fps, 610 chunks); after the adaptive terrain detail ("lod" on the HUD) 24 ms median,
+      31 ms p90 (~42 fps, 333 chunks, lod 1.3, 0.5x resolution). Still to do: the scripted one-minute run.)
+      Next performance ideas: merge the skirt draw into the chunk, cheaper rock shadows, a "low" preset.
       Test tip: the in-app preview throttles hidden tabs; drive frames with `__mx.run(1/60)` from the console.
 
 ## Next (phase B: the whole solar system is flyable)
