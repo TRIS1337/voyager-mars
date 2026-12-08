@@ -24,12 +24,16 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
 - **Sky and time.** Mars time comes from NASA's Mars24 algorithm: season (Ls), the sun's sub-solar point, and local solar time.
   - The stars and Milky Way turn about Mars' real celestial pole (IAU rotation elements).
   - Phobos and Deimos are drawn at true size and distance, and Phobos is eclipsed in Mars' shadow. Their orbital phase is approximate.
-- **Ship.** An original one-seat racer with Newtonian 6-DOF flight.
+- **Ship.** "Kestrel", an original ~19 m one-seat racer (lifting-body hull, offset canopy, unequal wings, twin engines,
+  worn paint and heat tiles), with Newtonian 6-DOF flight, fuel (refills when landed), entry glow, plasma trail and
+  buffeting, and a landing score.
   - Flight assist holds you against gravity and turns Space/C into climb and sink rates.
   - Thin-air drag and entry heating are modelled.
   - To land, put the gear down and touch down below 7 m/s.
   - F switches between the chase and cockpit views.
-- **Astronaut.** A low-poly suit with walk, run and jump animations in 3.71 m/s² gravity.
+- **Astronaut.** A 1.8 m low-poly suit (~2,500 triangles: backpack, chest unit, gold visor, helmet lamps) with walk,
+  run and jump animations in 3.71 m/s² gravity.
+- **Plan.** `ROADMAP.md` lists what is done and what comes next, in order.
   - E steps out of a landed ship or back in. L turns on the helmet lamp, and F switches to the helmet view.
   - The HUD shows oxygen, temperature, pressure, the ship's bearing and local time.
 - **Performance.**
