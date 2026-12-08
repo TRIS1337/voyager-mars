@@ -1,0 +1,144 @@
+# Voyager 1: One Light-Day Out — with a walkable Mars
+
+A 3D solar system in the browser (three.js) built around Voyager 1 reaching one light-day from Earth.
+Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole planet at 1:1 scale from NASA laser-altimeter
+(lidar) data, which you can fly from orbit to the ground in a small ship and then walk as an astronaut. There are no loading screens.
+
+## Mars Explorer (explorer/)
+
+- **The whole planet, true scale.** A cube-sphere quadtree (6 faces, 32×32 chunks with skirts, down to ~1.3 m vertex spacing)
+  is built by Web Workers from the MOLA grids. It uses 16 px/deg everywhere and 128 px/deg at the six sites, with bicubic sampling.
+  Olympus Mons is ~600 km wide and 21+ km high, and Valles Marineris is ~4,000 km long and up to 7+ km deep, both from the data.
+- **Far render distance.** Rendering is camera-relative (floating origin, Float64 world positions) with a logarithmic depth buffer.
+  Chunks are hidden by horizon culling and frustum culling, and a chunk's parent stays drawn until all four children are ready.
+- **Detail you can walk on.** Below the data resolution, seeded procedural detail is a pure function of position, so nothing is stored.
+  It covers relief octaves, craters at five sizes, sand ripples, and rocks (boulders to 4 m, plus dense cobbles and pebbles within 70 m).
+  The rocks are generated per ~40 m ground cell in the workers and drawn instanced.
+  - Rare artifacts appear about once per 800 km²: a monolith, a ring of standing stones, buried ruins, or a derelict lander.
+  - A "signal" readout points to the nearest one within 25 km.
+- **Look.**
+  - Physically based single-scattering dust atmosphere: a butterscotch sky with a blue halo round the sun, and aerial perspective on the ground.
+  - Lighting: ACES filmic tone mapping with eye adaptation, measured Mars albedos, and an environment map of the sky.
+  - Shadows in two sun cascades: a sharp 2048² one around you, and a wide one so cliffs and canyon walls throw shadows on the land.
+  - Ground marks: footprints and dust puffs.
+- **Sky and time.** Mars time comes from NASA's Mars24 algorithm: season (Ls), the sun's sub-solar point, and local solar time.
+  - The stars and Milky Way turn about Mars' real celestial pole (IAU rotation elements).
+  - Phobos and Deimos are drawn at true size and distance, and Phobos is eclipsed in Mars' shadow. Their orbital phase is approximate.
+- **Ship.** An original one-seat racer with Newtonian 6-DOF flight.
+  - Flight assist holds you against gravity and turns Space/C into climb and sink rates.
+  - Thin-air drag and entry heating are modelled.
+  - To land, put the gear down and touch down below 7 m/s.
+  - F switches between the chase and cockpit views.
+- **Astronaut.** A low-poly suit with walk, run and jump animations in 3.71 m/s² gravity.
+  - E steps out of a landed ship or back in. L turns on the helmet lamp, and F switches to the helmet view.
+  - The HUD shows oxygen, temperature, pressure, the ship's bearing and local time.
+- **Performance.**
+  - Dynamic resolution keeps the frame rate up.
+  - Workers build terrain and rocks.
+  - Finished chunks are uploaded a few per frame, within a 3 ms budget.
+  - Rocks are instanced (pebbles do not cast shadows).
+  - Nothing is drawn while the tab or frame is hidden.
+  - Measured at about 80 fps on the ground at Jezero (Windows, Chromium, 1.25× pixel ratio).
+
+Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll, X brake, G gear,
+V flight assist, T/Shift+T time ±1.5 h, Y back to now, F cockpit, 1-6 fly to a site, wheel camera distance.
+
+Published copy (private to the owner): https://claude.ai/artifact/16ecqMBogbJxfByncCaFBT
+
+## Folder layout
+
+```
+index.html              Solar-system page (all code inline, ~75 KB)
+textures/               Planet / Sun / Moon / ring textures (13 files, 5.9 MB)
+explorer/index.html     Mars Explorer (whole planet, 1:1), opened from the Mars card in a full-screen iframe
+explorer/terrain.worker.js  Terrain chunks and rocks, built in Web Workers from the MOLA data
+mars/index.html         The older local-patch Mars explorer (still works on its own at /mars/)
+mars/textures/2k_mars.jpg   Colour map for the Mars globe and ground tint
+mars/data/sites.json    Crop bounds of the 6 high-res landing sites
+mars/data/global4.png   Whole Mars, 4 px/degree (~14.8 km grid)
+mars/data/<site>.png    6 landing-site crops, 128 px/degree (~463 m grid): gale, jezero, olympus, valles, noctis, gusev
+mars/data/t16/t16_X_Y.png   Whole Mars, 16 px/degree (~3.7 km grid), 32 tiles of 45°×45°
+tools/serve.js          Tiny local web server (no dependencies)
+tools/mola_fetch.js     Downloads MOLA data: global 4 ppd map + 128 ppd site crops (HTTP range requests)
+tools/mola16.js         Downloads the 16 ppd global map and splits it into the 32 tiles
+tools/bin2png.js        Converts the int16 .bin heightmaps into the lossless PNGs used by the page
+```
+
+Total size: about 42 MB (Mars data 34.8 MB, of which the 16 ppd tiles are 23.6 MB; textures 5.9 MB). The largest file is 1.9 MB.
+
+## Putting it online (GitHub Pages, free)
+
+Everything is static and every path is relative, so the folder works as-is on GitHub Pages: no build step and no file near
+the 100 MB limit.
+1. Create a public repository and upload the whole folder, with `index.html` at the top level.
+2. Go to **Settings → Pages → Build and deployment → Deploy from a branch**, then pick `main` and `/ (root)`.
+3. After a minute the site is live at `https://<user>.github.io/<repo>/`, and the explorer alone is at `.../explorer/`.
+
+## Running it locally
+
+You need any modern browser with WebGL2 and an internet connection (three.js r160 loads from cdn.jsdelivr.net).
+Opening `index.html` by double-click does **not** work: browsers block `fetch()` of local files. Serve the folder instead:
+
+```
+node tools/serve.js . 8765
+```
+
+then open http://127.0.0.1:8765/ . Any static server works too (e.g. `npx serve .` or `python -m http.server 8765`).
+The Mars explorer also runs on its own at http://127.0.0.1:8765/mars/ (the "Back to the Solar System" button only appears when it is inside the solar-system page).
+
+## Heightmap format
+
+Each PNG is 8-bit RGB, lossless: `elevation_m = R*256 + G - 32768` (B unused). Rows run north→south, columns west→east,
+pixel centres at the MOLA grid positions. Elevation is metres relative to the MOLA areoid. The page decodes them with
+`createImageBitmap(..., {colorSpaceConversion:'none', premultiplyAlpha:'none'})`; decoding was checked bit-exact against the source data.
+
+To regenerate the data (needs Node 18+, ~40 MB download):
+```
+node tools/mola_fetch.js mars/data <preview-folder>
+node tools/mola16.js mars/data/t16
+node tools/bin2png.js mars/data
+```
+(then delete the intermediate .bin files; the artifact host would not serve .bin.)
+
+## Data sources
+
+- **Mars elevation:** NASA Mars Global Surveyor, MOLA (Mars Orbiter Laser Altimeter) MEGDR, PDS Geosciences Node,
+  https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/ — files `meg004/megt90n000cb.img`,
+  `meg016/megt90n000eb.img`, and range-read crops of `meg128/megt{00n,44n}{000,090,180,270}hb.img`. Public domain (NASA).
+- **Detail below the lidar grid** (small craters, rocks, pebbles, ripples, fine bumps) is procedural, not measured.
+- **Mars time and sky:** Mars24 algorithm (NASA GISS, Allison & McEwen 2000) for Ls, local solar time, Mars Sol Date;
+  IAU 2009 rotation elements for Mars' pole and spin; sun colour/haze modelled approximately.
+- **Planet positions:** JPL "Approximate Positions of the Planets" (E. M. Standish), J2000 Keplerian elements and rates;
+  planet poles/rotation from IAU WGCCRE elements.
+- **Voyager 1:** placed on its known outbound direction (RA 258.21°, Dec 12.06°) at 3.576 AU/yr, anchored so it is exactly
+  one light-day from Earth on 18 Nov 2026 (NASA milestone). Inner trajectory is drawn through its planet flybys.
+  Voyager 2, New Horizons, Pioneer 10/11 use similar approximate asymptotes (about 1 AU accuracy).
+- **Stars:** bright-star list embedded in index.html (positions and magnitudes).
+- **Textures:** Solar System Scope 2K textures (CC BY 4.0, solarsystemscope.com), based on NASA imagery.
+
+## Status
+
+Works (tested in Chromium/Edge on Windows):
+- Solar system: real-time and fast-forward time, planets/moons/dwarf planets/comet, spacecraft, light-day sphere,
+  heliosphere, look-back-from-Voyager view, radio-signal animation, free flight.
+- Mars: globe with landing sites, descent, walking (1.6 m/s, Shift 6 m/s, jump in 3.71 m/s² gravity), drone flight,
+  helmet lamp, day/night cycle with stars and Earth in the sky, dust levels, minimap, HUD, ~60 fps.
+- Round trip: Mars card → Land on Mars → Back to the Solar System.
+
+- Mars Explorer: orbit-to-ground flight, landing, walking, rocks, artifacts, shadows, real Mars time, moons, and the round trip
+  from the solar-system page (tested Dec 2026, Chromium on Windows).
+
+Known gaps / unfinished:
+- Mars Explorer:
+  - Rocks are not placed on the few cells that straddle a cube-face edge.
+  - Phobos' and Deimos' orbital phases are approximate.
+  - Earth is not yet in the explorer's sky, and Earth is not yet landable.
+- The Mars Explorer uses its own clock ("now", shiftable with T), not the date set in the solar-system time controls.
+- Old explorer (mars/): landing above 80° latitude is disabled.
+- On narrow phone screens the Mars site list covers about a third of the screen.
+- Right after skipping the descent the HUD can show "N m up" for a moment.
+- Earth's label in the Mars night sky was not verified visually.
+- The published version has not been opened on claude.ai since the last change (only tested locally).
+
+Last thing done: integrated the Mars explorer into this page (iframe overlay, paused space renderer, postMessage back
+button), republished, and deleted the old standalone Mars artifact.
