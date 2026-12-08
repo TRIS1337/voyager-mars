@@ -53,6 +53,37 @@ body.cockpit #hud{display:none}
 #lzBox button:hover{background:rgba(255,150,90,.22)}
 #lzBox[hidden]{display:none}
 #sites .lzb{margin-top:6px;color:#ffb27a;font-weight:600}
+/* the Solar System map (bottom left; large when open) and the warp overlay */
+#sysMap{position:fixed;left:14px;bottom:14px;width:250px;height:176px;border-radius:10px;border:1px solid rgba(255,255,255,.12);cursor:pointer;overflow:hidden;z-index:2;touch-action:none}
+#sysMap.big{left:3vw;top:5vh;bottom:auto;width:calc(94vw - 330px);height:90vh;cursor:grab}
+#smTitle{position:absolute;left:10px;top:7px;font:600 11px Barlow,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);pointer-events:none}
+#smTitle b{border:1px solid rgba(255,255,255,.3);border-radius:4px;padding:0 5px;margin-left:6px;color:var(--ink)}
+#smTags{position:absolute;inset:0}
+#smTags button{all:unset;position:absolute;transform:translate(9px,-50%);font:500 12px Barlow,sans-serif;color:#dfe7f8;text-shadow:0 0 4px #000,0 0 2px #000;cursor:pointer;white-space:nowrap;padding:1px 5px;border-radius:4px}
+#smTags button:hover,#smTags button.sel{background:rgba(255,150,90,.32)}
+#smTags button.you{color:#7ff0c8;font-weight:600}
+#sysMap:not(.big) #smTags button:not(.you){display:none!important}
+#sysPanel{right:14px;top:5vh;width:292px;max-height:90vh;overflow:auto;font:500 13px Barlow,sans-serif;z-index:3}
+#sysPanel[hidden]{display:none}
+#sysPanel .t{color:var(--dim);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+#spList button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;width:100%;cursor:pointer;padding:5px 8px;border-radius:6px;font:12px 'JetBrains Mono',monospace}
+#spList button b{color:var(--accent);margin-right:6px}
+#spList button:hover{background:rgba(255,255,255,.08)}
+#spList button.sel{background:rgba(255,150,90,.25)}
+#spList button.here{color:#7ff0c8}
+#spInfo{font:13px/1.5 Barlow,sans-serif;color:#e2d6c8;margin:10px 4px}
+#sysPanel .r{display:flex;gap:8px;align-items:center;margin:8px 0}
+#spGo{all:unset;cursor:pointer;background:#ff9a52;color:#1c0e05;font:600 14px Barlow,sans-serif;padding:7px 14px;border-radius:7px}
+#spGo:hover{background:#ffb27a}
+#spClose{all:unset;cursor:pointer;color:var(--dim);padding:7px 8px}
+#spVoy{color:#9fc4ff;font-size:12px;text-decoration:none}
+#warpFx{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 28%,rgba(70,120,255,.2) 62%,rgba(6,12,38,.85) 100%);z-index:1}
+#warpFlash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#eef4ff;transition:opacity .9s ease-out;z-index:4}
+#warpFlash.on{opacity:.92;transition:none}
+body.away .ntag,body.away .lztag,body.away #net{display:none!important}
+body.mapOpen #hud,body.mapOpen #sites,body.mapOpen #net,body.mapOpen #hint{display:none!important}
+#hint{max-width:min(94vw,calc(100vw - 560px))}
+@media (max-width:900px){#sysMap{width:180px;height:130px}#sysMap.big{width:94vw;height:56vh}#sysPanel{top:auto;bottom:10px;left:3vw;right:auto;width:94vw;max-height:34vh}#hint{max-width:94vw;bottom:154px}}
 #err{position:fixed;bottom:60px;left:14px;color:#ff8a6a;font:12px monospace;white-space:pre-wrap;max-width:80vw}
 </style>
 </head>
@@ -61,7 +92,7 @@ body.cockpit #hud{display:none}
 <div id="load"><h1>MARS</h1><div id="lmsg">Reading NASA MOLA laser-altimeter data…</div></div>
 <div id="hud" class="panel"><div id="place">—</div><div class="big" id="alt">—</div><div id="rows"></div></div>
 <div id="sites" class="panel"><div class="t">Fly to (above)</div></div>
-<div id="hint" class="panel"><b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · wheel: camera</div>
+<div id="hint" class="panel"><b>M</b> Solar System map · warp · <b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · wheel: camera</div>
 <div id="banner"></div>
 <div id="lzBox" class="panel" hidden><div class="t">Landing assist · pick a strip (1-3) · K cancels</div><div id="lzList"></div><button id="lzCancel" style="color:var(--dim)">Cancel</button></div>
 <button id="bSpace" class="panel" hidden style="all:unset;position:fixed;right:14px;top:262px;background:rgba(14,10,9,.58);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 14px;font:500 13px Barlow,sans-serif;color:#f3e9dc;cursor:pointer">← Back to the Solar System</button>
@@ -73,6 +104,15 @@ body.cockpit #hud{display:none}
     <div class="r" id="nLinkRow" hidden><input id="nLink" readonly style="width:150px"><button id="nCopy">Copy</button></div>
     <div id="nStat">Host a room, or type your friend's code. J (in the ship) flies to them.</div>
   </div></div>
+<div id="sysMap"><div id="smTitle">Solar System<b>M</b></div><div id="smTags"></div></div>
+<div id="sysPanel" class="panel" hidden>
+  <div class="t">Warp drive · pick a world (1-9) · drag to turn the map</div>
+  <div id="spList"></div>
+  <div id="spInfo"></div>
+  <div class="r"><button id="spGo">Warp</button><button id="spClose">Close (M)</button></div>
+  <a id="spVoy" href="../index.html" target="_top">Voyager 1 mission view ↗</a>
+</div>
+<div id="warpFx"></div><div id="warpFlash"></div>
 <div id="err"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
@@ -86,7 +126,11 @@ addEventListener('error', e => err(String(e.message || e)));
    Mars Explorer: Mars at 1:1 as a cube-sphere with quadtree level of detail, a camera-relative world
    (floating origin), a ray-marched dusty atmosphere, and a ship you fly from orbit to the ground.
    ====================================================================================================== */
-const R = 3396000, MU = 4.2828e13, D2R = Math.PI / 180;
+// R and MU belong to the world you are at (Mars, or another planet after a warp); the Mars systems use R_MARS
+const R_MARS = 3396000, MU_MARS = 4.2828e13, D2R = Math.PI / 180;
+let R = R_MARS, MU = MU_MARS;
+let BODY = { id: 'mars', name: 'Mars' };            // where you are: 'mars', another world's id, or 'transit' (in warp)
+const SP = { ready: false };                        // the Solar System module (filled in near the end)
 const N = 32, MAXL = 17, SPLIT_MAX = 1.9;          // grid per chunk, deepest level (~1.3 m spacing), split distance factor
 let SPLIT = SPLIT_MAX;                              // lowered at run time on slow GPUs (fewer, coarser chunks), raised back when fast
 const DATA = '../mars/data/';
@@ -205,8 +249,14 @@ const atmoU = { uPlanet: { value: new THREE.Vector3() }, uSunDir: { value: new T
 // ---------------------------------------------------------------- terrain material
 const colTex = new THREE.TextureLoader().load('../mars/textures/2k_mars.jpg', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; });
 colTex.wrapS = THREE.RepeatWrapping; colTex.generateMipmaps = true; colTex.minFilter = THREE.LinearMipmapLinearFilter;
+// close-up ground scans (Poly Haven, CC0; prepared by tools/textures/prep_ground.py)
+const groundTex = (f, srgb) => new THREE.TextureLoader().load('textures/ground/' + f, t => {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; });
+const GROUND_P = 12.5;                                  // the scans repeat every 2.5 m (sand) and 3.125 m (rock): both divide this
 const terrMat = new THREE.ShaderMaterial({
-  uniforms: Object.assign({ tCol: { value: colTex }, uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }, uLampOn: { value: 0 },
+  uniforms: Object.assign({ tCol: { value: colTex },
+    tGS: { value: groundTex('sand_d.jpg', true) }, tGSn: { value: groundTex('sand_n.jpg') }, tGR: { value: groundTex('rock_d.jpg', true) }, tGRn: { value: groundTex('rock_n.jpg') },
+    uTO: { value: new THREE.Vector3() }, uLampK: { value: 70 }, uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }, uLampOn: { value: 0 },
     tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShOn: { value: new THREE.Vector2(0, 0) }, uTx: { value: new THREE.Vector2(1, 1) }, uBias: { value: new THREE.Vector2(0, 0) }, uSplitK: { value: SPLIT_MAX - 0.7 }, uNO: { value: new THREE.Vector2(0, 0) } }, atmoU),
   vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
@@ -230,7 +280,7 @@ void main(){ vec3 p = position, nn = normal;
 #include <packing>
 #include <logdepthbuf_pars_fragment>
 ${ATMO}
-uniform sampler2D tCol; uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLampOn; varying vec3 vN; varying vec3 vDir; varying vec3 vRel;
+uniform sampler2D tCol; uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLampOn; uniform float uLampK; varying vec3 vN; varying vec3 vDir; varying vec3 vRel;
 uniform sampler2D tSh0; uniform sampler2D tSh1; uniform vec2 uShOn; uniform vec2 uTx; uniform vec2 uBias; varying vec4 vS0; varying vec4 vS1; varying vec2 vSand;
 // sun shadows from two cascades: a sharp one round you, a wide one for cliffs and canyon walls
 float shTap(sampler2D m, vec2 uv, float z){ return step(z, unpackRGBAToDepth(texture2D(m, uv))); }
@@ -242,6 +292,13 @@ float shPCF(sampler2D m, vec4 s, float tx, float bias){
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += shBil(m, c.xy + vec2(float(i), float(j))*tx, z, tx)*(i == 0 && j == 0 ? 4.0 : (i == 0 || j == 0 ? 2.0 : 1.0));
   return a/16.0; }
 float inBox(vec4 s){ vec3 c = s.xyz/s.w; vec2 e = min(c.xy, 1.0 - c.xy); return (c.z > 1.0) ? 0.0 : smoothstep(0.0, 0.08, min(e.x, e.y)); }
+uniform sampler2D tGS; uniform sampler2D tGSn; uniform sampler2D tGR; uniform sampler2D tGRn; uniform vec3 uTO;
+vec3 triCol(sampler2D t, vec3 P, vec3 w){ return texture2D(t, P.zy).rgb*w.x + texture2D(t, P.xz).rgb*w.y + texture2D(t, P.xy).rgb*w.z; }
+vec3 tnm(vec2 uv, float k){ return mix(texture2D(tGSn, uv).xyz, texture2D(tGRn, uv*0.8).xyz, k)*2.0 - 1.0; }
+vec3 triNrm(vec3 P, vec3 N, vec3 w, float k){            // tri-planar normal mapping, "whiteout" blend
+  vec3 tx = tnm(P.zy, k), ty = tnm(P.xz, k), tz = tnm(P.xy, k);
+  tx = vec3(tx.xy + N.zy, abs(tx.z)*N.x); ty = vec3(ty.xy + N.xz, abs(ty.z)*N.y); tz = vec3(tz.xy + N.xy, abs(tz.z)*N.z);
+  return normalize(tx.zyx*w.x + ty.xzy*w.y + tz.xyz*w.z); }
 float h3(vec3 p){ p = fract(p*vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y)*p.z); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
   return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
@@ -286,10 +343,21 @@ void main(){
   // planet keeps the colours of the real (Viking) albedo map, which already shows the big dark sand regions.
   float sandF = vSand.x*(1.0 - smoothstep(8000.0, 30000.0, dist));
   if (sandF > 0.0) alb = mix(alb, vec3(0.105, 0.082, 0.068)*(0.9 + 0.25*mid*fm)*(1.0 + 0.35*smoothstep(0.02, 0.0, slope)), sandF*0.85);
+  // close up: real scanned ground (Poly Haven gravelly sand and dry rocky ground), projected along the three axes and
+  // blended by the surface normal. It adds brightness detail and bumps only (the colour stays the map's), on sand
+  // and dust the sand scan, on basalt patches and slopes the rocky one; it fades out by ~170 m.
+  float gd = 1.0 - smoothstep(50.0, 170.0, dist);
+  if (gd > 0.0){
+    vec3 Pg = (vRel + uTO)/2.5, w = pow(abs(N), vec3(6.0)); w /= w.x + w.y + w.z;
+    float rk = clamp(basalt*0.9 + smoothstep(0.06, 0.25, slope) + (mid - 0.55)*0.8*fm, 0.0, 1.0)*(1.0 - sandF);
+    vec3 det = mix(triCol(tGS, Pg, w), triCol(tGR, Pg*0.8, w), rk)*2.0;
+    alb *= mix(vec3(1.0), det, gd);
+    N = normalize(mix(N, triNrm(Pg, N, w, rk), gd));
+  }
   vec3 Ts = sunT(r, dot(up, uSunDir));
   float ndl = max(dot(N, uSunDir), 0.0);
   float day = smoothstep(-0.25, 0.25, dot(up, uSunDir));
-  vec3 skyAmb = vec3(0.42, 0.27, 0.17)*0.30*day*(0.6 + 0.4*dot(N, up));
+  vec3 skyAmb = vec3(0.42, 0.29, 0.20)*0.36*day*(0.6 + 0.4*dot(N, up));     // the bright dusty sky fills the shadows
   float sh = 1.0;
   if (ndl > 0.0){
     float tn = sqrt(max(0.0, 1.0 - ndl*ndl))/max(ndl, 0.05);                  // a little slope-scaled bias on top
@@ -301,9 +369,10 @@ void main(){
   vec3 col = alb*(Ts*ndl*sh*uSunI*0.11 + skyAmb*uSunI*0.11);
   vec3 T; vec3 L = scatter(vRel/dist, dist, T);
   // helmet lamp: a warm cone that falls off with distance
-  if (uLampOn > 0.5){ vec3 Lv = uLampPos - vRel; float ld = length(Lv); vec3 Ln = Lv/ld;
-    float cone = smoothstep(0.86, 0.965, dot(-Ln, uLampDir));
-    col += alb*vec3(1.0, 0.94, 0.84)*cone*max(dot(N, Ln), 0.0)*(70.0/(ld*ld + 6.0)); }
+  if (uLampOn > 0.01){ vec3 Lv = uLampPos - vRel; float ld = length(Lv); vec3 Ln = Lv/ld;
+    float c = dot(-Ln, uLampDir), wide = step(1000.0, uLampK);           // the ship's landing light: a wider, softer beam
+    float cone = mix(smoothstep(0.86, 0.965, c), smoothstep(0.7, 0.98, c)*(0.55 + 0.45*smoothstep(0.9, 0.995, c)), wide);
+    col += alb*vec3(1.0, 0.94, 0.84)*cone*uLampOn*max(dot(N, Ln), 0.0)*(uLampK/(ld*ld + 6.0)); }
   col = col*T + L*K_SCAT;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -386,6 +455,7 @@ const PLANETS = [
   ['Venus', [0.72333566, 0.00000390, 0.00677672, -0.00004107, 3.39467605, -0.00078890, 181.97909950, 58517.81538729, 131.60246718, 0.00268329, 76.67984255, -0.27769418], a => -4.47 + 0.0103 * a + 5.7e-5 * a * a + 1.3e-7 * a ** 3, [1, 0.96, 0.86]],
   ['Earth', [1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0, 0], a => -3.99 - 1.06e-3 * a + 2.05e-4 * a * a, [0.6, 0.77, 1]],
   ['Moon', null, a => 0.21 + 0.026 * a + 4e-9 * a ** 4, [0.9, 0.9, 0.87]],
+  ['Mars', MARS_EL, a => -1.601 + 0.02267 * a - 0.0001302 * a * a, [1, 0.72, 0.52]],      // seen from the other worlds
   ['Jupiter', [5.20288700, -0.00011607, 0.04838624, -0.00013253, 1.30439695, -0.00183714, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106], a => -9.40 + 0.005 * a, [1, 0.92, 0.8]],
   ['Saturn', [9.53667594, -0.00125060, 0.05386179, -0.00050991, 2.48599187, 0.00193609, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794], a => -8.88 + 0.044 * a, [1, 0.88, 0.66]],
   ['Uranus', [19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451, 428.48202785, 170.95427630, 0.40805281, 74.01692503, 0.04240589], () => -7.19, [0.72, 0.9, 1]],
@@ -413,7 +483,8 @@ const SKY = { labels: true, list: [] };
     SKY.list.push({ name, el, mag, col, pt, mat, tag, dir: [0, 0, 1], au: 0, m: 9, k: 0 });
   } }
 function updatePlanets(dtDays){                          // dtDays: days from J2000 (TT)
-  const T = dtDays / 36525, mars = helioEcl(MARS_EL, T), rM = Math.hypot(...mars);
+  // the observer: Mars, or the world you have warped to (its heliocentric position from the Solar System module)
+  const T = dtDays / 36525, mars = BODY.id !== 'mars' && SP.ready && SP.obs ? SP.obs : helioEcl(MARS_EL, T), rM = Math.hypot(...mars);
   // the Moon about Earth (low-precision series), to split Earth from the Earth-Moon barycentre
   const L = (218.316 + 13.176396 * dtDays) * D2R, Mm = (134.963 + 13.064993 * dtDays) * D2R, F = (93.272 + 13.229350 * dtDays) * D2R;
   const lon = L + 6.289 * D2R * Math.sin(Mm), lat = 5.128 * D2R * Math.sin(F), rm = (385001 - 20905 * Math.cos(Mm)) / 149597870.7;
@@ -424,6 +495,7 @@ function updatePlanets(dtDays){                          // dtDays: days from J2
     if (P.el){ h = helioEcl(P.el, T); if (P.name === 'Earth'){ h = h.map((v, i) => v - moon[i] / 82.3); earth = h; } }
     else h = earth.map((v, i) => v + moon[i]);
     const rel = [h[0] - mars[0], h[1] - mars[1], h[2] - mars[2]], d = Math.hypot(...rel), r = Math.hypot(...h);
+    if (d < 1e-7){ P.a = 0; P.k = 0; continue; }                                      // the world you stand on
     const alpha = Math.acos(Math.max(-1, Math.min(1, (r * r + d * d - rM * rM) / (2 * r * d)))) / D2R;
     P.m = P.mag(alpha) + 5 * Math.log10(r * d); P.au = d; P.dir = eclToEq(rel.map(v => v / d));
     P.pt.geometry.attributes.position.setXYZ(0, P.dir[0] * 4.8e8, P.dir[1] * 4.8e8, P.dir[2] * 4.8e8); P.pt.geometry.attributes.position.needsUpdate = true;
@@ -431,6 +503,9 @@ function updatePlanets(dtDays){                          // dtDays: days from J2
     // the frame is 8-bit, so colour is clamped before blending: the hue goes in the colour, brightness in alpha and size
     P.mat.size = 2.6 * (1.3 + 0.9 * Math.min(4, Math.max(0, 1 - P.m))); P.a = Math.min(1, P.k);
     P.mat.color.setRGB(P.col[0], P.col[1], P.col[2]);
+    // the world you are at, and any drawn as a globe (the Moon from Earth, Earth from the Moon), get no dot
+    const id = P.name.toLowerCase();
+    if (id === BODY.id || (BODY.id === 'mars' && id === 'mars') || (SP.ready && SP.globeShown && SP.globeShown[id])){ P.a = 0; P.k = 0; }
   }
   SKY.sunDir = eclToEq(mars.map(v => -v / rM));           // check against the sun model: the Sun as seen from Mars (ICRF)
 }
@@ -590,6 +665,7 @@ function visit(n, camR){
 // ground elevation under a direction, from the chunk actually drawn there (children only once all four are in,
 // exactly as visit() swaps them), so feet, prints and rocks sit on the surface you see
 function groundAt(d){
+  if (BODY.id !== 'mars') return null;                              // other worlds: no surface data yet (phase C)
   const [f, u, v] = dirFace(d); let n = roots[f], best = null;
   while (n && n.state === 'ready'){ best = n; if (!n.kids || !n.kids.every(k => k.state === 'ready')) break; const h = n.size / 2, q = (u >= n.u0 + h ? 1 : 0) + (v >= n.v0 + h ? 2 : 0); n = n.kids[q]; }
   if (!best) return null;
@@ -774,6 +850,18 @@ function fin(x, hgt, cant, mat){ const s = new THREE.Shape(); s.moveTo(0, 0); s.
   const m = new THREE.Mesh(g, mat); m.position.set(x, 0.55, 4.0); m.rotation.z = cant; return m; }
 if (!kestrelParts) ship.add(fin(-ENG_X - 0.1, 2.5, 0.32, mHull), fin(ENG_X + 0.1, 1.3, -0.32, mHull));
 const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mStrobe); strobe.position.set(-ENG_X - 0.1 - Math.sin(0.32) * 2.56, 0.55 + Math.cos(0.32) * 2.56, 6.9); ship.add(strobe);
+// lights you can see from outside: soft halos round the red and green nav lights and the white strobe, and a landing
+// light under the nose that comes on with the gear and lights the ground (terrain shader) and the rocks (a spot light)
+const KL = {};
+{ const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,.08)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(c);
+  const halo = (col, s, p) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+    sp.scale.setScalar(s); sp.position.copy(p); sp.renderOrder = 6; ship.add(sp); return sp; };
+  KL.navL = halo(0xff2a18, 1.4, navL.position); KL.navR = halo(0x22ff66, 1.4, navR.position); KL.strobe = halo(0xffffff, 3.4, strobe.position);
+  KL.land = halo(0xfff0d8, 2.2, new THREE.Vector3(0, -0.5, -9.7));
+  KL.spot = new THREE.SpotLight(0xfff2de, 0, 900, 0.42, 0.55, 2); KL.spot.position.set(0, -0.5, -9.7); KL.spot.target.position.set(0, -0.5 - 0.42, -10.7);
+  ship.add(KL.spot, KL.spot.target); KL.lvl = 0; }
 // small details: RCS thruster blocks, an antenna, a ventral strake
 for (const [x, y, z] of [[0.62, 0.1, -7.6], [-0.62, 0.1, -7.6], [1.3, 0.3, 6.2], [-1.3, 0.3, 6.2]]){ const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.3), mDark); b.position.set(x, y, z); ship.add(b);
   for (const dy of [-0.06, 0.06]){ const q = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.08, 8), mNoz); q.rotation.z = Math.PI / 2; q.position.set(x + Math.sign(x) * 0.11, y + dy, z); ship.add(q); } }
@@ -1017,6 +1105,16 @@ addEventListener('mousemove', e => { if (locked){ mouseDX += e.movementX; mouseD
 addEventListener('wheel', e => { const f = e.deltaY > 0 ? 1.12 : 0.89; if (A.on) A.dist = Math.min(14, Math.max(1.6, A.dist * f)); else camDist = Math.min(600, Math.max(14, camDist * f)); }, { passive: true });
 addEventListener('keydown', e => {
   keys[e.code] = true;
+  // the system map: M opens / closes it; while open, 1-9 pick a world, Enter warps, Esc closes
+  if (SP.ready){
+    if (e.code === 'KeyM' && !e.repeat){ spMap(!SP.map.big); return; }
+    if (SP.map.big){
+      if (e.code === 'Escape'){ spMap(false); return; }
+      if (e.code === 'Enter'){ spWarpSel(); return; }
+      if (e.code.startsWith('Digit')){ const k = +e.code.slice(5); if (k >= 1 && k <= SP.ORDER.length) spSelect(SP.ORDER[k - 1]); return; }
+    }
+    if (SP.warp.phase !== 'off'){ keys[e.code] = false; return; }                     // hands off during a warp
+  }
   if (e.code === 'KeyE' && !e.repeat){ if (A.on){ tryBoard(); return; } if (S.landed){ exitShip(); return; } }
   if (e.code === 'KeyL' && !e.repeat && A.on && !(A.lampT < 0.75)){ A.lampT = 0; A.lampPend = true; }   // hand to the helmet, then click
   if (e.code === 'KeyN' && !e.repeat){ SKY.labels = !SKY.labels; banner(SKY.labels ? 'PLANET NAMES ON' : 'PLANET NAMES OFF', 'N to switch', 1.4); }
@@ -1051,6 +1149,7 @@ PLACES.forEach((p, i) => { const b = document.createElement('button'); b.textCon
   $('exS').onchange = () => { const v = +$('exS').value; setExag(v); $('exS').blur(); banner('TERRAIN HEIGHT ' + lab(v).toUpperCase(), v === 1 ? 'real MOLA elevations' : 'exaggerated: for looking, not for measuring', 2.5); };
 }
 function goTo(p){ // 60 km up and 120 km out, looking at it, at rest
+  if (BODY.id !== 'mars' || (SP.warp && SP.warp.phase !== 'off')){ if (SP.ready && SP.warp.phase === 'off') spWarp('mars', p); return; }   // elsewhere: warp back
   if (A.on){ A.on = false; astro.visible = false; helmetLamp.intensity = 0; lampSpill.intensity = 0; updateHint(); }   // back aboard first
   apOff(); S.roll = false;
   const d = latLonDir(p[1], p[2]), tgt = v3.mul(d, R + 2000), east = v3.norm([-d[2], 0, d[0]]);
@@ -1074,8 +1173,11 @@ function marsTime(ms){
   return { Ls, dec, eot, mst, subE: ((360 - subW) % 360 + 360) % 360, W: ((176.630 + 350.89198226 * dt) % 360 + 360) % 360, dt };
 }
 let sunLon = 268, SUN_DEC = 11 * D2R;
-function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverride ?? MT.subE; SUN_DEC = MT.dec * D2R; orientStars(MT.W); updatePlanets(MT.dt); }
-const sunDir = () => { const l = sunLon * D2R; return [Math.cos(SUN_DEC) * Math.cos(l), Math.sin(SUN_DEC), -Math.cos(SUN_DEC) * Math.sin(l)]; };
+function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverride ?? MT.subE; SUN_DEC = MT.dec * D2R;
+  if (BODY.id === 'mars') orientStars(MT.W); else if (SP.ready) starGroup.quaternion.copy(SP.qC);
+  if (SP.ready) SP.update(MT.dt);
+  updatePlanets(MT.dt); }
+const sunDir = () => { if (BODY.id !== 'mars' && SP.ready) return SP.sun; const l = sunLon * D2R; return [Math.cos(SUN_DEC) * Math.cos(l), Math.sin(SUN_DEC), -Math.cos(SUN_DEC) * Math.sin(l)]; };
 // local true solar time at an east longitude, as "hh:mm"
 const localTime = lonE => { const h = ((MT.mst - (360 - lonE) / 15 + MT.eot / 15) % 24 + 24) % 24; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'); };
 const season = Ls => (Ls < 90 ? 'northern spring' : Ls < 180 ? 'northern summer' : Ls < 270 ? 'northern autumn' : 'northern winter') + ` · Ls ${Ls.toFixed(0)}°`;
@@ -1086,8 +1188,8 @@ else { const lon0 = (MT.subE + 35) % 360; S.pos = v3.mul(latLonDir(8, lon0 - 8),
 
 // the body nearest the ship, by distance to its surface: Mars, Phobos or Deimos (with its velocity in our frame)
 function nearestBody(){
-  let best = { name: 'Mars', vel: [0, 0, 0], d: v3.len(S.pos) - R, moon: null };
-  for (const m of MOONS){ const d = v3.len(v3.sub(S.pos, m.pos)) - m.size[0] * 1000; if (d < best.d) best = { name: m.name, vel: m.vel, d, moon: m }; }
+  let best = { name: BODY.name, vel: [0, 0, 0], d: v3.len(S.pos) - R, moon: null };
+  if (BODY.id === 'mars') for (const m of MOONS){ const d = v3.len(v3.sub(S.pos, m.pos)) - m.size[0] * 1000; if (d < best.d) best = { name: m.name, vel: m.vel, d, moon: m }; }
   return best;
 }
 // after X near a moon, flight assist keeps station with it (you fall round Mars together) instead of with the ground
@@ -1098,7 +1200,7 @@ addEventListener('keydown', e => {
   banner('MATCHING VELOCITY · ' + b.name.toUpperCase(), b.moon ? `${(b.d / 1000).toFixed(0)} km away · assist now keeps station with ${b.name}` : 'stopping over the ground · Z brakes too', 2);
 });
 // atmosphere density for drag and heating
-const rho = alt => alt > 120000 ? 0 : 0.020 * Math.exp(-alt / 11100);
+const rho = alt => BODY.id !== 'mars' || alt > 120000 ? 0 : 0.020 * Math.exp(-alt / 11100);
 
 // gamepad (standard mapping). Sticks are read as analog; buttons and triggers act as the keys they stand for, sent
 // as key events only when they change, so the keyboard keeps working alongside.
@@ -1320,6 +1422,7 @@ function clearMarkers(){ for (const c of AP.cands) if (c.mesh){ scene.remove(c.m
 function apOff(why){ if (AP.mode === 'off') return; clearMarkers(); AP.mode = 'off'; AP.cands = []; AP.c = null; $('lzBox').hidden = true; if (why) banner('LANDING ASSIST OFF', why, 2); }
 function apToggle(){
   if (A.on) return;
+  if (BODY.id !== 'mars'){ banner('LANDING ASSIST', 'only on Mars for now: landing here needs real terrain data (phase C)', 2.4); return; }
   if (AP.mode !== 'off'){ apOff('K to look again'); return; }
   if (S.landed || S.roll){ banner('ALREADY ON THE GROUND', 'W / Space to take off', 1.8); return; }
   if (S.agl > 150000){ banner('TOO HIGH FOR LANDING ASSIST', 'come down below 150 km first (C, or point the nose down)', 2.5); return; }
@@ -1638,7 +1741,7 @@ function cockpitUpdate(dt){
   const inCk = !A.on && viewS > 0.9, hide = !A.on && viewS > 0.85;
   pilot.visible = !hide && !A.on; spineM.visible = bowM.visible = !hide;   // a bubble canopy: no bars across the view from inside
   document.body.classList.toggle('cockpit', inCk);
-  const fov = A.on ? 62 : 62 + 10 * viewS; if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
+  const fov = (A.on ? 62 : 62 + 10 * viewS) + (SP.fovAdd || 0); if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
   // what the seat pushes you with (acceleration minus gravity), in the ship's frame; the head sways against it
   if (CK.pv && dt > 0){ const up = v3.norm(S.pos), r = v3.len(S.pos), g = MU / (r * r);
     const f = v3.add(v3.mul(v3.sub(S.vel, CK.pv), 1 / dt), v3.mul(up, g));
@@ -1855,6 +1958,41 @@ const rockMeshes = [0, 1].map(tier => [0, 1, 2, 3].map(sh => {
   const cap = ROCK_CAP[tier], m = new THREE.InstancedMesh(rockGeo(sh, tier ? 0 : 1), rockMat, cap); m.count = 0; m.frustumCulled = false;
   m.castShadow = !tier; m.receiveShadow = true; m.renderOrder = 2;
   m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); scene.add(m); return m; }));
+// scanned rocks (Poly Haven CC0 photogrammetry, built by tools/blender/build_rocks.py): the rocks within SCAN.near
+// use these real shapes and textures; farther ones and pebbles keep the cheap procedural shapes.
+// Tinted for Mars: dark basalt, with the fine reddish dust settled on the upward-facing parts.
+const SCAN = { near: 150, meshes: null, names: ['rock_a', 'rock_b', 'rock_c', 'rock_d', 'rock_e', 'boulder_a', 'boulder_b', 'boulder_c'],
+  up: { value: new THREE.Vector3(0, 1, 0) }, dust: { value: new THREE.Color(0.52, 0.30, 0.17) } };
+const scanMat = src => {
+  const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap,
+    roughness: 1, metalness: 0, color: 0xffffff,
+    stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp, stencilFunc: THREE.AlwaysStencilFunc });
+  if (src.normalMap) m.normalScale.set(1, 1);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uUp = SCAN.up; sh.uniforms.uDust = SCAN.dust;
+    sh.fragmentShader = 'uniform vec3 uUp; uniform vec3 uDust;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 wN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+        float du = smoothstep(0.3, 0.85, dot(wN, uUp)), lum = dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uDust * clamp(0.55 + lum * 2.5, 0.55, 1.3), du * 0.8);
+        roughnessFactor = mix(roughnessFactor, 1.0, du); }`);
+  };
+  m.customProgramCacheKey = () => 'scanrock';
+  useEnv(m); return m;
+};
+gltfLoader.then(l => l.loadAsync(new URL('models/rocks.glb', import.meta.url).href)).then(g => {
+  const found = {};
+  g.scene.traverse(o => { if (o.isMesh){ let p = o; while (p && !SCAN.names.includes(p.name)) p = p.parent; if (p && !found[p.name]) found[p.name] = o; } });
+  SCAN.meshes = SCAN.names.map((n, i) => {
+    const src = found[n]; if (!src) return null;
+    const geo = src.geometry; geo.computeBoundingBox();
+    const cap = i < 5 ? 1800 : 500, m = new THREE.InstancedMesh(geo, scanMat(src.material), cap);
+    m.count = 0; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.renderOrder = 2;
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.userData.h = geo.boundingBox.max.y;
+    scene.add(m); allRockMeshes.push(m); return m;
+  });
+  if (SCAN.meshes.some(m => !m)){ console.warn('rocks.glb: missing meshes'); }
+  RK.dirty = true;
+}).catch(e => console.warn('rocks.glb not loaded, procedural rocks only', e));
 const allRockMeshes = rockMeshes.flat();
 const _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _rp = new THREE.Vector3(), _rc = new THREE.Color();
 const _rx = new THREE.Vector3(), _ry = new THREE.Vector3(), _rz = new THREE.Vector3(), _rb = new THREE.Matrix4();
@@ -1879,7 +2017,7 @@ function rocksUpdate(dt){
       const key = f + ':' + i + ':' + j; want.add(key);
       if (!RK.cells.has(key)) RK.cells.set(key, { key, f, i, j, st: ['new', 'new'], rocks: [null, null], dist: 0 });
       const c = RK.cells.get(key), nd = v3.len(v3.sub(cd, d)) * R;
-      if ((c.dist < RK.near) !== (nd < RK.near)) RK.dirty = true;
+      if ((c.dist < RK.near) !== (nd < RK.near) || (c.dist < SCAN.near) !== (nd < SCAN.near)) RK.dirty = true;
       c.dist = nd;
     }
     for (const [key, c] of RK.cells) if (!want.has(key) && !c.st.includes('pending')){ RK.cells.delete(key); RK.dirty = true; }
@@ -1897,12 +2035,31 @@ function rocksUpdate(dt){
   for (const m of allRockMeshes) m.position.set(RK.anchor[0] - camPos[0], RK.anchor[1] - camPos[1], RK.anchor[2] - camPos[2]);
 }
 function rebuildRocks(){
-  const cnt = [[0, 0, 0, 0], [0, 0, 0, 0]], an = RK.anchor;
+  const cnt = [[0, 0, 0, 0], [0, 0, 0, 0]], an = RK.anchor, scn = SCAN.meshes, sc = new Array(8).fill(0);
+  { const u = v3.norm(an); SCAN.up.value.set(u[0], u[1], u[2]); }
   for (const c of RK.cells.values()) for (let tier = 0; tier < 2; tier++){
     if (c.st[tier] !== 'ready' || (tier && c.dist > RK.near + 10)) continue;
     const r = c.rocks[tier], ox = c.c[0] - an[0], oy = c.c[1] - an[1], oz = c.c[2] - an[2];
+    const scanned = !tier && scn && c.dist < SCAN.near;
     for (let k = 0; k < r.length; k += 10){
-      const sz = r[k + 3], sh = r[k + 8] | 0, mesh = rockMeshes[tier][sh], idx = cnt[tier][sh]; if (idx >= ROCK_CAP[tier]) continue;
+      const sz = r[k + 3], sh = r[k + 8] | 0, t = r[k + 9];
+      if (scanned){
+        // a real scanned rock: boulders for the big ones, the small regolith rocks otherwise
+        const pick = (sh * 7 + Math.floor(t * 101) + Math.floor(sz * 13)) >>> 0, si = sz > 1.3 ? 5 + pick % 3 : pick % 5, mesh = scn[si];
+        if (!mesh || sc[si] >= mesh.instanceMatrix.count) continue;
+        _ry.set(r[k + 4], r[k + 5], r[k + 6]);
+        _rx.set(1, 0, 0); if (Math.abs(_ry.x) > 0.9) _rx.set(0, 0, 1);
+        _rz.crossVectors(_rx, _ry).normalize(); _rx.crossVectors(_ry, _rz).normalize();
+        const yw = r[k + 7] * 2.7, cy = Math.cos(yw), sy = Math.sin(yw);
+        const tx = _rx.clone().multiplyScalar(cy).addScaledVector(_rz, sy), tz = _rz.clone().multiplyScalar(cy).addScaledVector(_rx, -sy);
+        _rb.makeBasis(tx, _ry, tz); _rq.setFromRotationMatrix(_rb);
+        const s = sz * 1.15, sink = 0.12 * s * mesh.userData.h;                 // partly buried, like real float rocks
+        _rp.set(ox + r[k] - _ry.x * sink, oy + r[k + 1] - _ry.y * sink, oz + r[k + 2] - _ry.z * sink);
+        _rs.set(s, s * (0.8 + 0.4 * t), s); _rm.compose(_rp, _rq, _rs); mesh.setMatrixAt(sc[si], _rm);
+        _rc.setRGB(0.36 + 0.22 * t, 0.27 + 0.12 * t, 0.22 + 0.06 * t); mesh.setColorAt(sc[si], _rc);
+        sc[si]++; continue;
+      }
+      const mesh = rockMeshes[tier][sh], idx = cnt[tier][sh]; if (idx >= ROCK_CAP[tier]) continue;
       _ry.set(r[k + 4], r[k + 5], r[k + 6]);
       _rx.set(1, 0, 0); if (Math.abs(_ry.x) > 0.9) _rx.set(0, 0, 1);
       _rz.crossVectors(_rx, _ry).normalize(); _rx.crossVectors(_ry, _rz).normalize();
@@ -1913,11 +2070,12 @@ function rebuildRocks(){
       _rp.set(ox + r[k] + _ry.x * half, oy + r[k + 1] + _ry.y * half, oz + r[k + 2] + _ry.z * half);
       _rs.set(sz, sz, sz); _rm.compose(_rp, _rq, _rs); mesh.setMatrixAt(idx, _rm);
       // dark basalt to dust-coated, a little variety
-      const t = r[k + 9]; _rc.setRGB(0.07 + 0.15 * t * t, 0.058 + 0.075 * t * t, 0.05 + 0.035 * t * t); mesh.setColorAt(idx, _rc);
+      _rc.setRGB(0.07 + 0.15 * t * t, 0.058 + 0.075 * t * t, 0.05 + 0.035 * t * t); mesh.setColorAt(idx, _rc);
       cnt[tier][sh]++;
     }
   }
   rockMeshes.forEach((ms, t) => ms.forEach((m, i) => { m.count = cnt[t][i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }));
+  if (scn) scn.forEach((m, i) => { if (!m) return; m.count = sc[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
 }
 
 // ---------------------------------------------------------------- dust: puffs from boots, landings and the ship's thrust
@@ -2246,7 +2404,7 @@ function footStep(dt){
 function updateHint(){
   $('hint').innerHTML = A.on
     ? '<b>Click</b> to look with the mouse · <b>W A S D</b> walk · <b>Shift</b> run · <b>Space</b> jump (3.71 m/s² gravity) · <b>L</b> helmet lamp · <b>F</b> helmet view · <b>T</b>/<b>Y</b> time · <b>E</b> board the ship · wheel: camera'
-    : '<b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · <b>E</b> step out (landed) · wheel: camera';
+    : '<b>M</b> Solar System map · warp · <b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · <b>E</b> step out (landed) · wheel: camera';
 }
 
 // ---------------------------------------------------------------- HUD
@@ -2267,6 +2425,7 @@ function signalRow(pos, fwd){
   return [['signal', `<span style="color:${seen ? '#a89a8c' : '#9fd8ff'}">${seen ? n.a.name : 'unknown'} · ${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'} · ${way}</span>`]];
 }
 function hud(){
+  if (SP.ready && (BODY.id !== 'mars' || SP.warp.phase !== 'off')){ spHud(); return; }
   if (A.on){
     const d = v3.norm(A.pos), [lat, lon] = dirLatLon(d), [pn, pd] = nearest(d), elev = v3.len(A.pos) - R, sd = sunDir(), mu = v3.dot(d, sd);
     // outside air: cold, warming with the sun's height, about 2.5 °C colder per km up (a rough Mars climate)
@@ -2404,11 +2563,14 @@ function run(dt){
     helmetLamp.position.copy(_lp); helmetLamp.target.position.copy(_lp).addScaledVector(_ld, 10); helmetLamp.intensity = 40 * A.lampLvl;
     mLampGlass.color.copy(_lampOff).lerp(_lampOn, A.lampLvl);
     beamMat.uniforms.uOp.value = A.lampLvl * (0.03 + 0.1 * (SKY.fade ?? 1) ** 3);
-    terrMat.uniforms.uLampPos.value.copy(_lp); terrMat.uniforms.uLampDir.value.copy(_ld); terrMat.uniforms.uLampOn.value = A.lampLvl;
+    terrMat.uniforms.uLampPos.value.copy(_lp); terrMat.uniforms.uLampDir.value.copy(_ld); terrMat.uniforms.uLampOn.value = A.lampLvl; terrMat.uniforms.uLampK.value = 70;
+    KL.spot.intensity = 0; KL.land.visible = false; KL.lvl = 0;
     lampSpill.position.copy(_lp).addScaledVector(_ld, 1.4); lampSpill.intensity = 1.2 * A.lampLvl;
   } else {
   cockpitLook(dt); readStick(dt);
-  if (!S.crashed){ const n = Math.ceil(Math.max(1, v3.len(S.vel) * dt / 200)); for (let i = 0; i < Math.min(n, 8); i++) step(dt / Math.min(n, 8)); }
+  if (SP.ready && SP.warp.phase !== 'off') spWarpStep(dt);                // the warp drive flies the ship
+  else if (!S.crashed){ const n = Math.ceil(Math.max(1, v3.len(S.vel) * dt / 200)); for (let i = 0; i < Math.min(n, 8); i++) step(dt / Math.min(n, 8));
+    if (BODY.id !== 'mars' && SP.ready) spDeck(); }
   // camera: behind and above the ship, easing toward the ship's attitude; F flies it smoothly into the seat and back
   camQ.slerp(S.q, Math.min(1, dt * 4));
   const vk = viewBlend(dt);
@@ -2427,7 +2589,14 @@ function run(dt){
     if (cpC){ setCam(v3.add(cpC, v3.mul(v3.sub(cpK, cpC), vk))); camera.quaternion.slerpQuaternions(_qa, _qb, vk); }
     else { setCam(cpK); camera.quaternion.copy(_qb); }
   } else { setCam(cpC); camera.quaternion.copy(_qa); }
-  terrMat.uniforms.uLampOn.value = 0;
+  // landing light: comes on with the gear when it is dark (dusk, night), low over the ground, fading in
+  { const dark = 1 - Math.min(1, Math.max(0, (v3.dot(v3.norm(S.pos), sunDir()) + 0.05) / 0.25));
+    const want = BODY.id === 'mars' && S.gear > 0.5 && !S.crashed && S.agl < 3000 && dark > 0.3 ? 1 : 0;
+    KL.lvl += (want - KL.lvl) * Math.min(1, dt * 4);
+    _lp.set(0, -0.5, -9.7).applyQuaternion(S.q).add(_ld.set(S.pos[0] - camPos[0], S.pos[1] - camPos[1], S.pos[2] - camPos[2]));
+    _ld.set(0, -0.42, -1).normalize().applyQuaternion(S.q);
+    const U = terrMat.uniforms; U.uLampPos.value.copy(_lp); U.uLampDir.value.copy(_ld); U.uLampOn.value = KL.lvl; U.uLampK.value = 4500;
+    KL.spot.intensity = 1400 * KL.lvl; KL.land.visible = KL.lvl > 0.01; KL.land.material.opacity = KL.lvl; }
   // buffeting: the air shakes the ship (and you) during entry, and the ground effect does near touchdown
   { const b = Math.min(1, Math.max(0, S.heat - 0.1)) * 0.009 + (S.agl < 30 && !S.landed ? S.thrust * 0.0025 : 0);
     if (b > 0){ const t = performance.now() / 1000; camera.rotateX((Math.sin(t * 37) + Math.sin(t * 23.3)) * b); camera.rotateY((Math.sin(t * 29.1) + Math.sin(t * 41.7)) * b * 0.7); } }
@@ -2440,7 +2609,7 @@ function run(dt){
   plume.scale.set(1, Math.max(0.01, (2 + th * 9) * flick), 1); plume.position.z = 9.36 + (1 + th * 4.5) * flick; plume.visible = th > 0.02;
   plumeCore.scale.set(1, Math.max(0.01, (1 + th * 4) * flick), 1); plumeCore.position.z = 9.36 + (0.5 + th * 2) * flick; plumeCore.visible = th > 0.02;
   animateRig(rig, th, S.w.y, A.on, dt, S.gear, S.landed || S.roll ? 0.08 : 0);
-  strobe.visible = (performance.now() % 1300) < 90;                  // anti-collision strobe on the tall fin
+  strobe.visible = KL.strobe.visible = (performance.now() % 1300) < 90;   // anti-collision strobe on the tall fin
   // entry: glow and plasma grow with heating; the trail points back along the velocity
   { const hgl = Math.min(1, Math.max(0, (S.heat - 0.12) / 0.9)) * (S.crashed ? 0 : 1), sp = v3.len(S.vel);
     heatMat.uniforms.uHeat.value = hgl * (0.85 + 0.15 * Math.random()); heatShell.visible = hgl > 0.01;
@@ -2448,21 +2617,25 @@ function run(dt){
     if (trail.visible){ const vd = v3.mul(S.vel, 1 / sp), L = 25 + 110 * hgl;
       trail.position.copy(ship.position); trail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-vd[0], -vd[1], -vd[2]));
       trail.scale.set(1.3 + 1.0 * hgl, 1.3 + 1.0 * hgl, L); trailMat.opacity = 0.3 * hgl * (0.8 + 0.2 * Math.random()); } }
-  mGlow.color.setRGB(0.35 + th * 0.65, 0.55 + th * 0.4, 0.8 + th * 0.2);
+  // the engines run blue-white while the warp drive is charged
+  const wk = SP.ws && SP.warp.phase !== 'climb' && SP.warp.phase !== 'align' ? Math.min(1, SP.ws.spd / 3500) : 0;
+  mGlow.color.setRGB(0.35 + th * 0.65 - 0.15 * wk, 0.55 + th * 0.4 + 0.35 * wk, 0.8 + th * 0.2 + 1.2 * wk);
   cockpitUpdate(dt);
   // sun, atmosphere and lights
   const sd = sunDir(); atmoU.uSunDir.value.set(...sd); atmoU.uPlanet.value.set(-camPos[0], -camPos[1], -camPos[2]);
+  { const m = x => ((x % GROUND_P) + GROUND_P) % GROUND_P; terrMat.uniforms.uTO.value.set(m(camPos[0]), m(camPos[1]), m(camPos[2])); }   // ground scans stay put as you move
   const up = v3.norm(S.pos), mu = v3.dot(up, sd), alt = v3.len(S.pos) - R;
   const odm = Math.exp(-Math.max(0, alt) / 11100) * 11100 * 3.25e-5 / Math.max(mu + 0.1, 0.025), lit = mu > -0.12 ? Math.min(1, (mu + 0.12) / 0.1) : 0;
+  if (BODY.id !== 'mars'){ spFrame(dt, sd, up); return; }                  // another world, or in warp: its own frame
   placeShadows(sd, lit);
   // same energy as the ground shader (uSunI*0.11 per unit albedo; three's Lambert divides by pi, so x pi here)
   sunLight.intensity = 22 * 0.11 * Math.PI * Math.exp(-odm) * lit; sunLight.color.setRGB(1, Math.exp(-odm * 0.25), Math.exp(-odm * 0.6));
   const air = Math.exp(-Math.max(0, alt) / 11100);
   // dusty-sky fill, matched to the ground shader's sky term
   { const day = Math.min(1, Math.max(0, (mu + 0.25) / 0.5)), sky = air * day * day * (3 - 2 * day);
-    hemi.intensity = 0.04 + 0.15 * sky; setEnvUp(up, 0.02 + 0.98 * sky); DP.light = sunLight.intensity / Math.PI * 0.5 + 0.4 * sky + 0.02;
+    hemi.intensity = 0.05 + 0.18 * sky; setEnvUp(up, 0.02 + 0.98 * sky); DP.light = sunLight.intensity / Math.PI * 0.5 + 0.4 * sky + 0.02;
     // eye adaptation: open up slowly in the dark, close down faster in daylight (seen from the camera's place)
-    const cu = v3.norm(camPos), cday = Math.min(1, Math.max(0, (v3.dot(cu, sd) + 0.15) / 0.35)), target = 0.9 * (1 + 1.8 * (1 - cday) * (1 - cday));
+    const cu = v3.norm(camPos), cday = Math.min(1, Math.max(0, (v3.dot(cu, sd) + 0.15) / 0.35)), target = 1.12 * (1 + 1.5 * (1 - cday) * (1 - cday));   // a Martian day is bright to an adapted eye: no gloom
     const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.35 : 1.5)); }
   { const cu = v3.norm(camPos), cmu = v3.dot(cu, sd), calt = v3.len(camPos) - R;
     const daylit = Math.min(1, Math.max(0, (cmu + 0.12) / 0.2)), inAir = Math.min(1, Math.max(0, 1 - calt / 150000));
@@ -2476,7 +2649,9 @@ function run(dt){
   terrMat.uniforms.uSplitK.value += (Math.max(0.4, SPLIT - 0.7) - terrMat.uniforms.uSplitK.value) * Math.min(1, dt * 2);
   drawPrints(); rocksUpdate(dt); artifactsUpdate(dt); dustUpdate(dt); moonsUpdate(); netUpdate(dt);
   skyLabels(SKY.fade ?? 1); apMarkers();
+  if (SP.ready) spGlobes(dt);
   renderer.render(scene, camera); bloom();
+  if (SP.ready) spMapRender(dt);
   if ((hudT += dt) > 0.1){ hudT = 0; hud(); }
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
 }
@@ -2638,7 +2813,434 @@ camQ.copy(S.q);
 requestAnimationFrame(frame);
 // opened from the solar-system page (in its frame): offer the way back
 if (window.parent !== window){ const b = $('bSpace'); b.hidden = false; b.onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); window.parent.postMessage({ type: 'mars-exit' }, '*'); }; }
-window.__mx = { AP, apToggle, apEngage, apRel, SKY,starGroup, net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
+
+// ================================================================ the Solar System: other worlds, the system map, warp
+// One app for the whole Solar System. Mars keeps its full 1:1 terrain; the other planets and the Moon are globes at
+// their real positions (JPL elements, the same as the sky's), sizes, flattening, axial tilts and spins (IAU poles
+// and rotation), lit by the Sun at their real distance. You travel by warp drive: M opens the 3D system map, you pick
+// a world, the ship climbs out of the air if it must, turns to the target and jumps. Landing works on Mars; the other
+// worlds are orbit-only until their terrain data comes (ROADMAP phase C).
+const AU = 149597870700;
+Object.assign(SP, {
+  BODIES: {
+    mercury: { name: 'Mercury', R: 2439.7e3, GM: 2.2032e13, tex: '2k_mercury.jpg', pole: [281.0103, 61.4155], W: [329.5988, 6.1385108], deck: 30e3, k: 5, col: 0xa39b92, sz: 0.5,
+      note: 'The smallest planet and the closest to the Sun. No air: days above 400 °C, nights below −170 °C.' },
+    venus: { name: 'Venus', R: 6051.8e3, GM: 3.24859e14, tex: '2k_venus_atmosphere.jpg', pole: [272.76, 67.16], W: [160.2, -1.4813688], atmo: [1.0, 0.85, 0.58, 1.0], deck: 300e3, k: 4, col: 0xe6c98f, sz: 0.75,
+      note: 'Shrouded in sulphuric-acid cloud over a crushing CO₂ atmosphere; the surface is hotter than Mercury’s.' },
+    earth: { name: 'Earth', R: 6371e3, GM: 3.986004e14, tex: '2k_earth_daymap.jpg', clouds: '2k_earth_clouds.jpg', pole: [0, 90], W: [190.147, 360.9856235], atmo: [0.32, 0.58, 1.0, 1.5], glint: 1, deck: 400e3, k: 4.5, col: 0x4a86e0, sz: 0.8,
+      note: 'Home: the only world known to have life and open water. You hold at the space station’s height.' },
+    moon: { name: 'Moon', R: 1737.4e3, GM: 4.9049e12, tex: '2k_moon.jpg', pole: [269.9949, 66.5392], W: [38.3213, 13.17635815], deck: 20e3, k: 6, col: 0xbdbab3, sz: 0.3,
+      note: 'Earth’s Moon, 384,000 km out. Twelve people walked on it between 1969 and 1972.' },
+    mars: { name: 'Mars', R: R_MARS, GM: MU_MARS, pole: [317.681, 52.887], W: [176.630, 350.89198226], atmo: [1.0, 0.62, 0.4, 0.45], k: 3.2, col: 0xd56a3c, sz: 0.62,
+      note: 'Land, step out and walk: real NASA MOLA terrain at 1:1, six high-resolution sites.' },
+    jupiter: { name: 'Jupiter', R: 71492e3, f: 0.06487, GM: 1.26686534e17, tex: '2k_jupiter.jpg', pole: [268.056595, 64.495303], W: [284.95, 870.536], atmo: [1.0, 0.93, 0.8, 0.45], deck: 8000e3, k: 3.2, col: 0xd8b48a, sz: 1.7,
+      note: 'The largest planet, a gas giant 11 times Earth’s width. Its Great Red Spot is a storm wider than Earth.' },
+    saturn: { name: 'Saturn', R: 60268e3, f: 0.09796, GM: 3.7931187e16, tex: '2k_saturn.jpg', pole: [40.589, 83.537], W: [38.9, 810.7939024], atmo: [1.0, 0.94, 0.78, 0.4], deck: 8000e3, k: 4.6, ring: true, col: 0xe8d29a, sz: 1.45,
+      note: 'A gas giant with the brightest rings: water-ice pieces from dust to house size, a few tens of metres thick.' },
+    uranus: { name: 'Uranus', R: 25559e3, f: 0.02293, GM: 5.793939e15, tex: '2k_uranus.jpg', pole: [257.311, -15.175], W: [203.81, -501.1600928], atmo: [0.75, 0.95, 1.0, 0.7], deck: 3000e3, k: 3.6, col: 0x9fe3e8, sz: 1.1,
+      note: 'An ice giant tipped on its side, so each pole gets 42 years of sun and then 42 of night.' },
+    neptune: { name: 'Neptune', R: 24764e3, f: 0.01708, GM: 6.836529e15, tex: '2k_neptune.jpg', pole: [299.36, 43.46], W: [249.978, 541.1397757], atmo: [0.55, 0.7, 1.0, 0.8], deck: 3000e3, k: 3.6, col: 0x6f8cff, sz: 1.1,
+      note: 'The outermost planet, about 30 AU out, with the fastest winds measured in the Solar System.' },
+  },
+  ORDER: ['mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'],
+  EL: {}, H: {}, obs: null, oid: 'mars', dtd: 0, sun: [1, 0, 0], globes: {}, globeShown: {}, stash: null,
+  qC: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1)),   // ICRF -> our axes (y = celestial north)
+  tl: new THREE.TextureLoader(), geo: new THREE.SphereGeometry(1, 160, 80), group: new THREE.Group(),
+  warp: { phase: 'off', t: 0 },
+});
+for (const P of SKY.list) if (P.el) SP.EL[P.name.toLowerCase()] = P.el;
+scene.add(SP.group);
+const moonGeoEcl = d => { const L = (218.316 + 13.176396 * d) * D2R, Mm = (134.963 + 13.064993 * d) * D2R, F = (93.272 + 13.229350 * d) * D2R;
+  const lon = L + 6.289 * D2R * Math.sin(Mm), lat = 5.128 * D2R * Math.sin(F), rm = (385001 - 20905 * Math.cos(Mm)) / 149597870.7;
+  return [rm * Math.cos(lat) * Math.cos(lon), rm * Math.cos(lat) * Math.sin(lon), rm * Math.sin(lat)]; };
+const _sv = new THREE.Vector3();
+const toScene = v => { _sv.set(v[0], v[1], v[2]).applyQuaternion(starGroup.quaternion); return [_sv.x, _sv.y, _sv.z]; };   // ICRF -> the frame you are in
+SP.update = dtd => {
+  SP.dtd = dtd; const T = dtd / 36525, H = SP.H;
+  for (const id of ['mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']) H[id] = helioEcl(SP.EL[id], T);
+  const emb = helioEcl(SP.EL.earth, T), m = moonGeoEcl(dtd);
+  H.earth = emb.map((v, i) => v - m[i] / 82.3); H.moon = H.earth.map((v, i) => v + m[i]);
+  SP.oid = BODY.id === 'transit' ? SP.warp.from : BODY.id; SP.obs = H[SP.oid];
+  if (BODY.id !== 'mars'){ const r = Math.hypot(...SP.obs); SP.sun = toScene(eclToEq(SP.obs.map(v => -v / r))); }
+};
+// a world's orientation in the current frame: IAU pole and prime meridian (as for Mars' stars), body axes x lon 0, y north
+const _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion();
+function bodyQuat(b, out){
+  const a = b.pole[0] * D2R, dd = b.pole[1] * D2R, p = [Math.cos(dd) * Math.cos(a), Math.cos(dd) * Math.sin(a), Math.sin(dd)];
+  const Q = [-Math.sin(a), Math.cos(a), 0], PQ = vcross(p, Q), w = ((b.W[0] + b.W[1] * SP.dtd) % 360) * D2R;
+  const X = v3.add(v3.mul(Q, Math.cos(w)), v3.mul(PQ, Math.sin(w))), Yb = vcross(p, X);
+  _bm.set(X[0], X[1], X[2], 0, p[0], p[1], p[2], 0, -Yb[0], -Yb[1], -Yb[2], 0, 0, 0, 0, 1);       // ICRF -> body
+  _bq.setFromRotationMatrix(_bm).invert();
+  return out.copy(starGroup.quaternion).multiply(_bq);
+}
+const GLOBE_VS = `#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec3 vN; varying vec3 vP; varying vec2 vUv;
+void main(){ vUv = uv; vec4 wp = modelMatrix*vec4(position, 1.0); vP = wp.xyz; vN = normalize(mat3(modelMatrix)*normal);
+  gl_Position = projectionMatrix*viewMatrix*wp;
+  #include <logdepthbuf_vertex>
+}`;
+const globeMat = (b, map, clouds) => new THREE.ShaderMaterial({
+  uniforms: { map: { value: map }, clouds: { value: clouds || map }, hasC: { value: clouds ? 1 : 0 }, sunD: { value: new THREE.Vector3(1, 0, 0) }, K: { value: 1 },
+    atmo: { value: new THREE.Vector4(...(b.atmo || [0, 0, 0, 0])) }, spin: { value: 0 }, glint: { value: b.glint || 0 } },
+  vertexShader: GLOBE_VS,
+  fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform sampler2D map; uniform sampler2D clouds; uniform float hasC; uniform vec3 sunD; uniform float K; uniform vec4 atmo; uniform float spin; uniform float glint;
+varying vec3 vN; varying vec3 vP; varying vec2 vUv;
+void main(){
+  #include <logdepthbuf_fragment>
+  vec3 N = normalize(vN), V = normalize(-vP); float ndl = dot(N, sunD), mu = max(dot(N, V), 0.0);
+  vec3 a = texture2D(map, vUv).rgb;
+  float ocean = glint*smoothstep(0.02, 0.08, a.b - max(a.r, a.g)*0.9);
+  if (hasC > 0.5){ float c = texture2D(clouds, vec2(vUv.x + spin, vUv.y)).r; a = mix(a, vec3(0.88), c*0.92); ocean *= 1.0 - c; }
+  float w = 0.12*atmo.a, lit = clamp((ndl + w)/(1.0 + w), 0.0, 1.0);
+  vec3 col = a*lit*K;
+  col += ocean*pow(max(dot(reflect(-sunD, N), V), 0.0), 140.0)*K*0.9*step(0.0, ndl);        // sun glint on the sea
+  float hz = clamp(pow(1.0 - mu, 2.5)*atmo.a*0.55, 0.0, 0.8);                               // haze, thickest at the limb
+  col = mix(col, atmo.rgb*K*0.7*smoothstep(-0.15, 0.5, ndl), hz);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`});
+// the air seen edge-on beyond the limb: brightness falls off with height above the surface, lit where the sun is up
+const shellMat = b => new THREE.ShaderMaterial({
+  uniforms: { C: { value: new THREE.Vector3() }, Rr: { value: 1 }, sunD: { value: new THREE.Vector3(1, 0, 0) }, atmo: { value: new THREE.Vector4(...b.atmo) }, K: { value: 1 }, Hs: { value: 0.011 } },
+  vertexShader: GLOBE_VS,
+  fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 C; uniform float Rr; uniform vec3 sunD; uniform vec4 atmo; uniform float K; uniform float Hs;
+varying vec3 vN; varying vec3 vP; varying vec2 vUv;
+void main(){
+  #include <logdepthbuf_fragment>
+  vec3 D = normalize(vP); float t = dot(C, D); if (t < 0.0) discard;
+  vec3 Pc = D*t; float h = length(Pc - C)/Rr - 1.0; if (h < 0.0) discard;
+  vec3 n = normalize(Pc - C); float s = dot(n, sunD);
+  float g = exp(-h/Hs), l = smoothstep(-0.3, 0.25, s) + pow(max(dot(D, sunD), 0.0), 12.0)*2.5*smoothstep(-0.45, 0.0, s);
+  gl_FragColor = vec4(atmo.rgb*atmo.a*g*l*K*0.55, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+// Saturn's rings: the main ones by radius (C, B, Cassini Division, A with the Encke Gap), lit on both faces, in the planet's shadow
+const ringMat = () => new THREE.ShaderMaterial({
+  uniforms: { C: { value: new THREE.Vector3() }, Rr: { value: 1 }, sunD: { value: new THREE.Vector3(1, 0, 0) }, K: { value: 1 } },
+  vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+varying float vR; varying vec3 vP; void main(){ vR = length(position.xy); vec4 wp = modelMatrix*vec4(position, 1.0); vP = wp.xyz; gl_Position = projectionMatrix*viewMatrix*wp;
+  #include <logdepthbuf_vertex>
+}`,
+  fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 C; uniform float Rr; uniform vec3 sunD; uniform float K; varying float vR; varying vec3 vP;
+void main(){
+  #include <logdepthbuf_fragment>
+  float r = vR, a = r < 1.525 ? 0.10 + 0.12*smoothstep(1.24, 1.52, r) : r < 1.95 ? 0.62 + 0.3*smoothstep(1.53, 1.75, r) : r < 2.025 ? 0.04 : 0.5*(1.0 - 0.3*smoothstep(2.15, 2.27, r));
+  float fw = fwidth(r);                                              // fine ringlets only where they can be resolved
+  a *= 0.84 + 0.1*sin(r*97.0 + 1.3) + 0.06*sin(r*41.0)*sin(r*13.0) + 0.08*sin(r*420.0)*(1.0 - smoothstep(0.002, 0.006, fw));
+  a *= smoothstep(0.004, 0.008, abs(r - 2.214));
+  a *= smoothstep(1.235, 1.25, r)*(1.0 - smoothstep(2.26, 2.27, r));
+  vec3 col = mix(vec3(0.70, 0.62, 0.50), vec3(0.93, 0.86, 0.72), smoothstep(1.5, 1.9, r));
+  vec3 oc = vP - C; float b = dot(oc, sunD), c = dot(oc, oc) - Rr*Rr; float sh = (b < 0.0 && b*b > c) ? 0.08 : 1.0;
+  gl_FragColor = vec4(col*K*sh*0.9, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+function makeGlobe(id){
+  const b = SP.BODIES[id], load = f => SP.tl.load('../textures/' + f, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; });
+  const map = id === 'mars' ? colTex : load(b.tex), clouds = b.clouds ? load(b.clouds) : null;
+  const g = { mesh: new THREE.Mesh(SP.geo, globeMat(b, map, clouds)), shell: null, ring: null, spin: 0 };
+  g.mesh.frustumCulled = false; g.mesh.renderOrder = 1; SP.group.add(g.mesh);
+  if (b.atmo){ g.shell = new THREE.Mesh(SP.geo, shellMat(b)); g.shell.frustumCulled = false; g.shell.renderOrder = 2; SP.group.add(g.shell);
+    if (id === 'earth') g.shell.material.uniforms.Hs.value = 0.009; }
+  if (b.ring){ g.ring = new THREE.Mesh(new THREE.RingGeometry(1.239, 2.27, 256, 1), ringMat()); g.ring.rotation.x = -Math.PI / 2; g.ring.frustumCulled = false; g.ring.renderOrder = 3; g.mesh.add(g.ring); }
+  return (SP.globes[id] = g);
+}
+const _gq = new THREE.Quaternion();
+function spGlobes(dt){
+  const H = SP.H, oid = SP.oid, shown = SP.globeShown = {}, inWarp = BODY.id === 'transit';
+  if (!H.earth || !oid) return;
+  for (const id of SP.ORDER){
+    let g = SP.globes[id];
+    const hide = () => { if (g){ g.mesh.visible = false; if (g.shell) g.shell.visible = false; } };
+    if (inWarp || (id === 'mars' && BODY.id === 'mars')){ hide(); continue; }
+    const b = SP.BODIES[id], rel = toScene(eclToEq(H[id].map((v, i) => v - H[oid][i]))).map(v => v * AU);
+    const off = [rel[0] - camPos[0], rel[1] - camPos[1], rel[2] - camPos[2]], d = Math.hypot(...off);
+    if (!(id === BODY.id || (b.R / d > 0.0012 && d < 1.8e9))){ hide(); continue; }
+    if (!g) g = makeGlobe(id);
+    shown[id] = true;
+    const r = Math.hypot(...H[id]), sd = toScene(eclToEq(H[id].map(v => -v / r))), K = 2.42 * (1.524 / r) ** 2;
+    g.mesh.visible = true; g.mesh.position.set(off[0], off[1], off[2]); g.mesh.quaternion.copy(bodyQuat(b, _gq));
+    g.mesh.scale.set(b.R, b.R * (1 - (b.f || 0)), b.R);
+    // the maps are brighter than the real surfaces (the Moon reflects ~12 %, Mercury ~14 %)
+    const u = g.mesh.material.uniforms; u.sunD.value.set(sd[0], sd[1], sd[2]); u.K.value = K * ({ moon: 0.55, mercury: 0.7 }[id] || 1); g.spin = (g.spin + dt * 0.0004) % 1; u.spin.value = g.spin;
+    if (g.shell){ g.shell.visible = true; g.shell.position.copy(g.mesh.position); g.shell.scale.setScalar(b.R * 1.07);
+      const s = g.shell.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K; }
+    if (g.ring){ g.mesh.updateMatrixWorld(); const s = g.ring.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K; }
+  }
+  spStreaks(dt);
+}
+
+// the Sun, seen from space (on Mars the sky shader draws it): a hot disc at its true size and a glare
+SP.sunGrp = new THREE.Group(); scene.add(SP.sunGrp); SP.sunGrp.visible = false;
+{ const mk = stops => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [s, col] of stops) gr.addColorStop(s, col); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: mk([[0, '#fff'], [0.45, '#fff'], [0.55, 'rgba(255,250,235,.5)'], [1, 'rgba(255,240,210,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: mk([[0, 'rgba(255,246,228,.9)'], [0.12, 'rgba(255,236,200,.35)'], [0.4, 'rgba(255,220,170,.08)'], [1, 'rgba(255,210,160,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  disc.renderOrder = halo.renderOrder = 0; disc.frustumCulled = halo.frustumCulled = false; SP.sunGrp.add(halo, disc); SP.sunDisc = disc; SP.sunHalo = halo; }
+
+// warp streaks: stars stretched into lines that rush past the ship
+const WS = SP.ws = { n: 1500, spd: 0, grp: new THREE.Group() };
+{ WS.x = new Float32Array(WS.n); WS.y = new Float32Array(WS.n); WS.z = new Float32Array(WS.n); WS.b = new Float32Array(WS.n);
+  WS.seed = i => { const r = 14 + 900 * Math.pow(Math.random(), 1.7), a = Math.random() * Math.PI * 2; WS.x[i] = Math.cos(a) * r; WS.y[i] = Math.sin(a) * r; WS.b[i] = 0.25 + 0.75 * Math.random(); };
+  for (let i = 0; i < WS.n; i++){ WS.seed(i); WS.z[i] = -Math.random() * 6300 + 300; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(WS.n * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(WS.n * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  WS.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  WS.lines.frustumCulled = false; WS.lines.renderOrder = 7; WS.grp.add(WS.lines); WS.grp.visible = false; scene.add(WS.grp); }
+function spStreaks(dt){
+  WS.grp.visible = WS.spd > 1; if (!WS.grp.visible) return;
+  WS.grp.position.set(S.pos[0] - camPos[0], S.pos[1] - camPos[1], S.pos[2] - camPos[2]); WS.grp.quaternion.copy(S.q);
+  const L = Math.min(2600, 6 + WS.spd * 0.045), k = Math.min(1, WS.spd / 2500), P = WS.lines.geometry.attributes.position.array, C = WS.lines.geometry.attributes.color.array;
+  for (let i = 0; i < WS.n; i++){
+    WS.z[i] += WS.spd * dt; if (WS.z[i] > 300){ WS.z[i] -= 6300; WS.seed(i); }
+    const o = i * 6, b = WS.b[i] * k;
+    P[o] = WS.x[i]; P[o + 1] = WS.y[i]; P[o + 2] = WS.z[i]; P[o + 3] = WS.x[i]; P[o + 4] = WS.y[i]; P[o + 5] = WS.z[i] - L;
+    C[o] = 0.75 * b; C[o + 1] = 0.85 * b; C[o + 2] = 1.0 * b; C[o + 3] = 0.05 * b; C[o + 4] = 0.12 * b; C[o + 5] = 0.4 * b;
+  }
+  WS.lines.geometry.attributes.position.needsUpdate = true; WS.lines.geometry.attributes.color.needsUpdate = true;
+}
+
+// changing worlds: Mars' own layers (terrain, sky, rocks, dust, prints, Phobos and Deimos, friends) sleep while you are away
+function setBody(id){
+  const was = BODY.id; if (id === was) return;
+  if (was === 'mars'){
+    apOff(); SP.stash = [];
+    const keep = new Set([ship, starGroup, SP.group, SP.sunGrp, WS.grp, sunLight.target]);
+    for (const o of scene.children) if (!keep.has(o) && !o.isLight){ SP.stash.push([o, o.visible]); o.visible = false; }
+    terrMat.visible = false; SP.shadow = sunLight.castShadow; sunLight.castShadow = false;
+  }
+  if (id === 'mars' && SP.stash){ for (const [o, v] of SP.stash) o.visible = v; SP.stash = null; terrMat.visible = true; sunLight.castShadow = SP.shadow ?? true; }
+  BODY = id === 'transit' ? { id, name: 'Warp' } : Object.assign({ id }, SP.BODIES[id]);
+  R = id === 'mars' ? R_MARS : id === 'transit' ? 1 : BODY.R; MU = id === 'mars' ? MU_MARS : id === 'transit' ? 0 : BODY.GM;
+  if (id === 'mars') orientStars(MT.W); else starGroup.quaternion.copy(SP.qC);
+  SP.update(MT.dt); updatePlanets(MT.dt);
+  SP.sunGrp.visible = id !== 'mars' && id !== 'transit';
+  document.body.classList.toggle('away', id !== 'mars');
+  $('sites').querySelector('.t').textContent = id === 'mars' || id === 'transit' ? 'Fly to (above)' : 'Warp back to Mars, above';
+}
+// other worlds have no surface data yet: you can fly down to a floor (ISS height at Earth) but not land
+function spDeck(){
+  const b = SP.BODIES[BODY.id]; if (!b || !b.deck) return;
+  const r = v3.len(S.pos), min = R + b.deck; S.agl = r - R;
+  if (r < min){ const u = v3.norm(S.pos), vn = v3.dot(S.vel, u); S.pos = v3.mul(u, min); if (vn < 0) S.vel = v3.sub(S.vel, v3.mul(u, vn));
+    if (!SP.deckT || performance.now() - SP.deckT > 7000){ SP.deckT = performance.now();
+      banner('LOWEST ORBIT', `${b.name} has no surface data here yet, so no landing (ROADMAP phase C) · Mars is landable · M: map`, 3.2); } }
+}
+// a frame away from Mars (or in warp): light, exposure, the Sun, the globes, the map, the HUD
+function spFrame(dt, sd, up){
+  const inWarp = BODY.id === 'transit', r = Math.hypot(...(SP.obs || [1.524, 0, 0])), flux = (1.524 / r) ** 2;
+  let lit = 1; if (!inWarp){ const b = v3.dot(S.pos, sd), c = v3.dot(S.pos, S.pos) - R * R; if (b < 0 && b * b > c) lit = 0; }    // in the world's shadow
+  sunLight.position.set(sd[0] * 1000, sd[1] * 1000, sd[2] * 1000); sunLight.target.position.set(0, 0, 0); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
+  sunLight.intensity = 22 * 0.11 * Math.PI * flux * lit * (inWarp ? 0.4 : 1); sunLight.color.setRGB(1, 0.98, 0.95);
+  hemi.intensity = inWarp ? 0.25 : 0.1; hemi.position.set(up[0], up[1], up[2]); setEnvUp(up, inWarp ? 0.35 : 0.2);   // a little fill: the lit planet, starlight
+  const target = 1.12 * Math.pow(r / 1.524, 1.6) * (lit ? 1 : 3) * (inWarp ? 1.6 : 1), ex = renderer.toneMappingExposure;
+  renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.6 : 2));
+  starMat.opacity = inWarp ? 0.15 : 1; SKY.fade = inWarp ? 0 : 1;
+  if (SP.sunGrp.visible){ const D = 1.5e9, ang = Math.max(0.00465 / r, 0.0016);
+    SP.sunGrp.position.set(sd[0] * D, sd[1] * D, sd[2] * D); SP.sunDisc.scale.setScalar(2 * D * ang * 1.25); SP.sunHalo.scale.setScalar(2 * D * Math.max(0.00465 / r, 0.004) * 16); }
+  skyLabels(SKY.fade); spGlobes(dt);
+  renderer.render(scene, camera); bloom(); spMapRender(dt);
+  if ((hudT += dt) > 0.1){ hudT = 0; hud(); }
+  if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
+}
+
+// ---- the warp drive
+const easeS = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+function quatLook(fwd, upRef){
+  if (Math.abs(v3.dot(v3.norm(fwd), v3.norm(upRef))) > 0.995) upRef = Math.abs(fwd[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), new THREE.Vector3(...fwd), new THREE.Vector3(...upRef)));
+}
+function spTargetDir(){ const W = SP.warp, a = SP.H[W.from], b = SP.H[W.to]; return v3.norm(toScene(eclToEq([b[0] - a[0], b[1] - a[1], b[2] - a[2]]))); }
+function spFx(a){ $('warpFx').style.opacity = a.toFixed(3); }
+function spFlash(){ const f = $('warpFlash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on'))); }
+function spWarp(to, site){
+  const W = SP.warp; if (W.phase !== 'off' || !SP.BODIES[to]) return;
+  if (A.on){ banner('BOARD THE SHIP FIRST', 'walk back to the ship and press E · then M to pick a world', 2.6); return; }
+  if (to === BODY.id){ if (site && to === 'mars') goTo(site); else banner('YOU ARE AT ' + SP.BODIES[to].name.toUpperCase(), 'pick another world', 1.8); return; }
+  if (S.crashed) return;
+  apOff(); S.roll = false; spMap(false); if (document.pointerLockElement) document.exitPointerLock();
+  const a = SP.H[BODY.id], b = SP.H[to];
+  Object.assign(W, { to, site: site || null, from: BODY.id, t: 0, q0: S.q.clone(), v: 0, au: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) });
+  W.dur = Math.min(9, 3.6 + 1.5 * Math.log2(1 + W.au * 4));
+  W.phase = BODY.id === 'mars' && v3.len(S.pos) - R < 35000 ? 'climb' : 'align';
+  S.landed = false; S.gearDown = false;
+  banner('WARP TO ' + SP.BODIES[to].name.toUpperCase(), `${W.au < 0.01 ? Math.round(W.au * AU / 1000).toLocaleString('en') + ' km' : W.au.toFixed(2) + ' AU'} · ${W.phase === 'climb' ? 'climbing out of the air first' : 'turning to the target'}`, 2.6);
+}
+function spWarpStep(dt){
+  const W = SP.warp; W.t += dt; const up = v3.norm(S.pos); S.w.set(0, 0, 0);
+  if (W.phase === 'climb'){
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q);
+    S.q.slerp(quatLook(up, [f.x, f.y, f.z]), Math.min(1, dt * 1.8));
+    W.v = Math.min(9000, W.v + dt * (400 + W.v * 1.5)); S.vel = v3.mul(up, W.v); S.pos = v3.add(S.pos, v3.mul(S.vel, dt)); S.thrust = 1;
+    S.agl = v3.len(S.pos) - R;
+    if (S.agl > 35000){ W.phase = 'align'; W.t = 0; W.q0 = S.q.clone(); }
+    return;
+  }
+  S.pos = v3.add(S.pos, v3.mul(S.vel, dt)); S.vel = v3.mul(S.vel, Math.exp(-dt * 1.5));
+  if (W.phase === 'align'){
+    S.q.slerpQuaternions(W.q0, quatLook(spTargetDir(), up), easeS(W.t / 1.8)); S.thrust *= Math.exp(-dt * 3);
+    if (W.t >= 1.8){ W.phase = 'charge'; W.t = 0; }
+  } else if (W.phase === 'charge'){
+    S.q.copy(quatLook(spTargetDir(), up)); S.thrust = Math.min(1, W.t / 0.6);
+    const k = easeS(W.t / 1.5); WS.spd = 3500 * k; spFx(0.5 * k); SP.fovAdd = 10 * k;
+    if (W.t >= 1.5){ spFlash(); setBody('transit'); W.phase = 'jump'; W.t = 0; }
+  } else if (W.phase === 'jump'){
+    const k = easeS(W.t / 0.8); WS.spd = 3500 + 60000 * k; spFx(0.85); SP.fovAdd = 10 + 8 * k; S.thrust = 1;
+    if (W.t >= W.dur){ spFlash(); spArrive(W.to, W.site); W.phase = 'exit'; W.t = 0; }
+  } else if (W.phase === 'exit'){
+    const k = 1 - easeS(W.t / 1.4); WS.spd = 63500 * k * k; spFx(0.85 * k); SP.fovAdd = 18 * k; S.thrust = k;
+    if (W.t >= 1.4){ W.phase = 'off'; WS.spd = 0; spFx(0); SP.fovAdd = 0; S.thrust = 0; }
+  }
+  camera.updateProjectionMatrix();
+}
+function spArrive(to, site){
+  setBody(to);
+  if (to === 'mars' && site){ const ph = SP.warp.phase; SP.warp.phase = 'off'; goTo(site); SP.warp.phase = ph; return; }
+  // out on the sunlit side, a little above the equator, looking at the world past the ship
+  const sd = sunDir(), north = toScene([0, 0, 1]), side = v3.norm(vcross(sd, north)), b = SP.BODIES[to];
+  const dir = v3.norm(v3.add(v3.add(v3.mul(sd, 0.55), v3.mul(side, 0.8)), v3.mul(north, 0.15)));
+  S.pos = v3.mul(dir, R * b.k); S.vel = [0, 0, 0]; S.w.set(0, 0, 0); S.landed = false; S.crashed = 0; S.assist = true; S.roll = false; S.agl = R * (b.k - 1);
+  const aim = v3.mul(side, -R * 0.45);
+  S.q.copy(quatLook(v3.norm(v3.sub(aim, S.pos)), north)); camQ.copy(S.q);
+  banner(b.name.toUpperCase(), `${fmtD(R * (b.k - 1))} up · flight assist holds you here · M: map`, 3.6);
+}
+
+// ---- HUD away from Mars and during a warp
+const lightT = au => { const s = au * 499.005; return s < 90 ? s.toFixed(1) + ' s' : s < 5400 ? (s / 60).toFixed(1) + ' min' : (s / 3600).toFixed(1) + ' h'; };
+function spHud(){
+  const W = SP.warp, row = rows => { $('rows').innerHTML = rows.map(([a, b]) => `<div class="row"><span class="k">${a}</span><span>${b}</span></div>`).join(''); };
+  if (BODY.id === 'transit'){
+    const p = Math.min(1, W.t / W.dur), c = W.au * AU / W.dur / 299792458;
+    $('place').textContent = 'Warp drive engaged';
+    $('alt').innerHTML = `${SP.BODIES[W.from].name} <span class="k" style="font-size:14px">→</span> ${SP.BODIES[W.to].name}`;
+    row([['to go', W.au * (1 - p) < 0.01 ? Math.round(W.au * (1 - p) * AU / 1000).toLocaleString('en') + ' km' : (W.au * (1 - p)).toFixed(3) + ' AU'],
+      ['speed', `~${Math.round(c).toLocaleString('en')} × light`], ['arriving in', Math.max(0, W.dur - W.t).toFixed(1) + ' s'], ['light would take', lightT(W.au)]]);
+    return;
+  }
+  const b = SP.BODIES[BODY.id], alt = v3.len(S.pos) - R, r = Math.hypot(...SP.obs), toE = BODY.id === 'earth' ? null : Math.hypot(...SP.H.earth.map((v, i) => v - SP.obs[i]));
+  $('place').textContent = W.phase !== 'off' ? `Warp to ${SP.BODIES[W.to].name} · ${W.phase === 'climb' ? 'climbing out' : W.phase === 'align' ? 'turning to the target' : W.phase === 'charge' ? 'charging' : 'arriving'}` : `${b.name} · orbit`;
+  $('alt').innerHTML = fmtD(alt) + ' <span class="k" style="font-size:14px">altitude</span>';
+  row([['speed', fmtD(v3.len(S.vel)).replace(' m', ' m/s').replace(' km', ' km/s')], ['gravity', (MU / (v3.len(S.pos) ** 2)).toFixed(2) + ' m/s²'],
+    ['from the Sun', r.toFixed(3) + ' AU'], ['sunlight', `${(100 / (r * r)).toFixed(0)} % of Earth’s`],
+    ...(toE ? [['Earth', `${toE < 0.01 ? Math.round(toE * AU / 1000).toLocaleString('en') + ' km' : toE.toFixed(2) + ' AU'} · signal ${lightT(toE)}`]] : []),
+    ['mode', S.assist ? 'flight assist' : 'newtonian'],
+    ['fuel', `<span style="letter-spacing:-1px;color:${S.fuel < 15 ? '#ff8a5c' : '#9fd8ff'}">${'█'.repeat(Math.round(S.fuel / 10))}${'░'.repeat(10 - Math.round(S.fuel / 10))}</span> ${S.fuel.toFixed(0)} %`],
+    ['', '<span style="color:#7ff0c8">M · Solar System map · warp</span>'],
+    ['detail', `${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x`]]);
+}
+
+// ---- the system map: a small 3D orrery (bottom left; M or a click opens it large). Distances are compressed
+// (square root of the real ones) so Mercury and Neptune fit together; directions, order and tilts are true.
+const MAP = SP.map = { big: false, scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(38, 1, 0.1, 3000), az: 0.5, el: 0.62, dist: 46, tgt: new THREE.Vector3(), sel: null, objs: {}, tags: {}, drag: null, listT: 0 };
+const mapPos = h => { const r = Math.hypot(...h), s = r > 0 ? 10 * Math.sqrt(r) / r : 0; return new THREE.Vector3(h[0] * s, h[2] * s, -h[1] * s); };
+{ const sc = MAP.scene;
+  const bd = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'void main(){ gl_FragColor = vec4(0.015, 0.02, 0.04, 0.78); }', transparent: true, depthTest: false, depthWrite: false }));
+  bd.frustumCulled = false; bd.renderOrder = -10; sc.add(bd);
+  sc.add(new THREE.AmbientLight(0xffffff, 0.35)); const pl = new THREE.PointLight(0xfff2dd, 2.6, 0, 0); sc.add(pl);
+  const sunM = new THREE.Mesh(new THREE.SphereGeometry(1.3, 24, 12), new THREE.MeshBasicMaterial({ color: 0xffe2a0, toneMapped: false })); sc.add(sunM);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: SP.sunHalo.material.map, color: 0xffd27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+  glow.scale.setScalar(9); sc.add(glow);
+  // the asteroid belt (2.1-3.3 AU) as faint dots
+  const bp = []; for (let i = 0; i < 1400; i++){ const r = 2.1 + 1.2 * Math.random(), a = Math.random() * Math.PI * 2, z = (Math.random() - 0.5) * 0.25; const p = mapPos([r * Math.cos(a), r * Math.sin(a), z]); bp.push(p.x, p.y, p.z); }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
+  sc.add(new THREE.Points(bg, new THREE.PointsMaterial({ color: 0x6b6458, size: 1.2, sizeAttenuation: false, toneMapped: false })));
+  const T = (Date.now() / 86400000 + 2440587.5 - 2451545) / 36525;
+  for (const id of SP.ORDER){
+    const b = SP.BODIES[id];
+    if (id !== 'moon'){                                               // the orbit: a full ellipse from today's elements
+      const p = SP.EL[id], g = i => p[i] + p[i + 1] * T, a = g(0), e = g(2), I = g(4) * D2R, vp = g(8) * D2R, O = g(10) * D2R, w = vp - O, pts = [];
+      const co = Math.cos(O), so = Math.sin(O), cw = Math.cos(w), sw = Math.sin(w), ci = Math.cos(I), si = Math.sin(I);
+      for (let k = 0; k <= 256; k++){ const E = k / 256 * Math.PI * 2, xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+        pts.push(mapPos([(cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp, (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp, sw * si * xp + cw * si * yp])); }
+      sc.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: id === 'mars' ? 0x8a5a44 : id === 'earth' ? 0x46608c : 0x3d4860, transparent: true, opacity: 0.8, toneMapped: false })));
+    }
+    const m = new THREE.Mesh(new THREE.SphereGeometry(b.sz, 24, 12), new THREE.MeshLambertMaterial({ color: b.col, emissive: b.col, emissiveIntensity: 0.4, toneMapped: false }));
+    if (b.ring){ const rg = new THREE.Mesh(new THREE.RingGeometry(b.sz * 1.35, b.sz * 2.3, 48), new THREE.MeshBasicMaterial({ color: 0xd9c79a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, toneMapped: false }));
+      rg.rotation.x = -Math.PI / 2 + 0.47; m.add(rg); }
+    sc.add(m); MAP.objs[id] = m;
+    const t = document.createElement('button'); t.textContent = b.name; t.onpointerdown = e => e.stopPropagation();
+    if (id === 'moon' || id === 'venus') t.style.transform = 'translate(calc(-100% - 9px),-50%)';      // names left of the dot: no overlap with Earth
+    t.onclick = e => { e.stopPropagation(); if (!MAP.big) spMap(true); spSelect(id); }; t.ondblclick = e => { e.stopPropagation(); spSelect(id); spWarpSel(); };
+    $('smTags').appendChild(t); MAP.tags[id] = t;
+  }
+  const ring = (c, a, b) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthTest: false, toneMapped: false })); m.renderOrder = 5; sc.add(m); return m; };
+  MAP.you = ring(0x7ff0c8, 1.25, 1.55); MAP.selM = ring(0xffb27a, 1.25, 1.45);
+  MAP.path = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineDashedMaterial({ color: 0xffb27a, dashSize: 0.8, gapSize: 0.6, toneMapped: false, depthTest: false }));
+  MAP.path.renderOrder = 5; MAP.path.frustumCulled = false; sc.add(MAP.path);
+}
+function spMapPositions(){
+  const H = SP.H, P = {}; if (!H.earth) return P;
+  for (const id of SP.ORDER) if (id !== 'moon') P[id] = mapPos(H[id]);
+  const m = H.moon.map((v, i) => v - H.earth[i]), ml = Math.hypot(...m);           // the Moon: drawn just off Earth, in its true direction
+  P.moon = P.earth.clone().add(new THREE.Vector3(m[0] / ml, m[2] / ml, -m[1] / ml).multiplyScalar(1.4));
+  return P;
+}
+function spMapRender(dt){
+  const el = $('sysMap'); if (!el || !SP.H.earth) return;
+  const rc = el.getBoundingClientRect(); if (rc.width < 10) return;
+  const P = spMapPositions(), W = SP.warp;
+  for (const id of SP.ORDER) MAP.objs[id].position.copy(P[id]);
+  // where you are: at a world, or on the way between two
+  const here = BODY.id === 'transit' ? P[W.from].clone().lerp(P[W.to], easeS(W.t / W.dur)) : P[BODY.id].clone();
+  MAP.you.position.copy(here); MAP.you.quaternion.copy(MAP.cam.quaternion); MAP.you.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 260));
+  const sel = W.phase !== 'off' ? W.to : MAP.sel;
+  MAP.selM.visible = MAP.path.visible = !!sel && sel !== BODY.id;
+  if (MAP.selM.visible){ MAP.selM.position.copy(P[sel]); MAP.selM.quaternion.copy(MAP.cam.quaternion);
+    MAP.path.geometry.setFromPoints([here, P[sel]]); MAP.path.computeLineDistances(); }
+  // camera: the whole system when open, your neighbourhood when small
+  const goal = MAP.big ? new THREE.Vector3(0, 0, 0) : here, gd = MAP.big ? MAP.dist : 34;
+  MAP.tgt.lerp(goal, Math.min(1, dt * 3)); MAP.curD = (MAP.curD ?? gd) + (gd - (MAP.curD ?? gd)) * Math.min(1, dt * 3);
+  if (!MAP.big && !MAP.drag) MAP.az += dt * 0.04;
+  MAP.cam.position.set(MAP.tgt.x + MAP.curD * Math.cos(MAP.el) * Math.sin(MAP.az), MAP.tgt.y + MAP.curD * Math.sin(MAP.el), MAP.tgt.z + MAP.curD * Math.cos(MAP.el) * Math.cos(MAP.az));
+  MAP.cam.lookAt(MAP.tgt); MAP.cam.aspect = rc.width / rc.height; MAP.cam.updateProjectionMatrix(); MAP.cam.updateMatrixWorld();
+  const sz = renderer.getSize(new THREE.Vector2()), y = sz.y - rc.bottom;
+  renderer.setScissorTest(true); renderer.setScissor(rc.left, y, rc.width, rc.height); renderer.setViewport(rc.left, y, rc.width, rc.height);
+  const ac = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth();
+  renderer.render(MAP.scene, MAP.cam);
+  renderer.autoClear = ac; renderer.setScissorTest(false); renderer.setViewport(0, 0, sz.x, sz.y);
+  // names, clickable
+  const v = new THREE.Vector3();
+  for (const id of SP.ORDER){ const t = MAP.tags[id]; v.copy(P[id]).project(MAP.cam);
+    const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+    t.style.display = on ? '' : 'none'; if (!on) continue;
+    t.style.left = ((v.x + 1) / 2 * rc.width) + 'px'; t.style.top = ((1 - v.y) / 2 * rc.height) + 'px';
+    t.classList.toggle('you', id === (BODY.id === 'transit' ? W.to : BODY.id)); t.classList.toggle('sel', id === MAP.sel); }
+  if (MAP.big && (MAP.listT -= dt) <= 0){ MAP.listT = 1; spList(); }
+}
+function spList(){
+  const here = BODY.id === 'transit' ? SP.warp.to : BODY.id, o = SP.H[here];
+  $('spList').innerHTML = SP.ORDER.map((id, i) => { const b = SP.BODIES[id], h = SP.H[id], d = Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2]);
+    return `<button data-id="${id}" class="${id === MAP.sel ? 'sel' : ''} ${id === here ? 'here' : ''}"><span><b>${i + 1}</b> ${b.name}</span><span>${id === here ? 'you are here' : d < 0.01 ? Math.round(d * AU / 1000).toLocaleString('en') + ' km' : d.toFixed(2) + ' AU'}</span></button>`; }).join('');
+  for (const bt of $('spList').querySelectorAll('button')){ bt.onclick = () => spSelect(bt.dataset.id); bt.ondblclick = () => { spSelect(bt.dataset.id); spWarpSel(); }; }
+  const s = MAP.sel && SP.BODIES[MAP.sel];
+  $('spInfo').innerHTML = s ? `<b>${s.name}</b> · ${(s.R / 1000).toLocaleString('en', { maximumFractionDigits: 0 })} km radius<br>${s.note}<br><span style="color:var(--dim)">${MAP.sel === 'mars' ? 'You can land here.' : 'Orbit only for now (no surface data yet).'}</span>` : 'Pick a world: click it, or press 1-9.';
+  $('spGo').textContent = s ? (MAP.sel === here ? 'You are here' : `Warp to ${s.name}  ⏎`) : 'Warp';
+}
+function spSelect(id){ MAP.sel = id; spList(); }
+function spWarpSel(){ if (MAP.sel) spWarp(MAP.sel); }
+function spMap(open){
+  MAP.big = !!open; $('sysMap').classList.toggle('big', MAP.big); $('sysPanel').hidden = !MAP.big; document.body.classList.toggle('mapOpen', MAP.big);
+  if (MAP.big){ if (document.pointerLockElement) document.exitPointerLock(); if (!MAP.sel) MAP.sel = BODY.id === 'mars' ? 'earth' : 'mars'; MAP.dist = 120; MAP.el = 0.75; spList(); }
+}
+{ const sm = $('sysMap');
+  sm.addEventListener('pointerdown', e => { if (!MAP.big){ spMap(true); return; } MAP.drag = [e.clientX, e.clientY, MAP.az, MAP.el]; sm.setPointerCapture(e.pointerId); });
+  sm.addEventListener('pointermove', e => { if (!MAP.drag) return; MAP.az = MAP.drag[2] - (e.clientX - MAP.drag[0]) * 0.008; MAP.el = Math.max(-1.4, Math.min(1.45, MAP.drag[3] + (e.clientY - MAP.drag[1]) * 0.006)); });
+  sm.addEventListener('pointerup', () => { MAP.drag = null; });
+  sm.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); if (MAP.big) MAP.dist = Math.max(14, Math.min(320, MAP.dist * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: false });
+  $('spGo').onclick = () => spWarpSel(); $('spClose').onclick = () => spMap(false); }
+SP.ready = true; SP.update(MT ? MT.dt : 0);
+window.__mx = { SP, spWarp, spMap, setBody, BODY: () => BODY, AP, apToggle, apEngage, apRel, SKY,starGroup, net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
 </script>
 </body>
 </html>

@@ -97,8 +97,17 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
         and rollout. Plane-style touchdowns also work by hand, with taxiing and a rolling take-off.
       - No more invented craters or noise-placed dune fields (owner's rule: improve, but add nothing that isn't there).
       - Mars from orbit fixed: the colour map's built-in dust dimming is no longer applied twice, and the haze is halved.
-  - Waiting for the owner's OK (free assets, links to be checked): a sharper real colour map (USGS Viking MDIM 2.1
-    colourised, public domain), scanned ground textures (Poly Haven, CC0), and scanned Mars rocks (Sketchfab, CC BY).
+- [x] A18 Scanned assets, approved by the owner (8 Dec 2026): Poly Haven CC0 rock and boulder scans (instanced within
+      150 m, Mars dust on top, shadows) and Poly Haven CC0 ground textures (tri-planar brightness + normal detail within
+      170 m). Tested on foot: ~1,850 rocks + 150 boulders, 7.9 ms median / 12.5 ms p90 per frame.
+- [x] A19 Less gloom: higher night/dusk exposure target, more sky fill on the ground and the ship. Night is still dark,
+      but not black.
+- [x] A20 Kestrel lights: nav/strobe halos, landing light (soft beam on the terrain + a spot light for rocks and the
+      ship) with the gear at dusk/night below 3 km, blue-white engine glow in warp. Tested at night over Gale, 114 fps.
+- [ ] A21 Real Mars data upgrade (approved, downloading): USGS Viking MDIM 2.1 colour mosaic (232 m/px, public domain)
+      and USGS MOLA-HRSC blended DEM (200 m/px, public domain), cut into tiles (global ~64 px/deg + finer crops at the
+      sites) and streamed by the workers in place of `2k_mars.jpg` and the 16 px/deg MOLA grid. The sources are 12.7 GB
+      and 11.4 GB uncompressed BigTIFFs on the USGS Astrogeology S3 bucket (byte ranges work).
 
 ## Next (phase B: the whole solar system is flyable)
 - [ ] B1 One engine for both views: the explorer's Float64 floating-origin renderer draws the solar system too
@@ -108,13 +117,17 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
         drawn beside it). Magnitude from distance and phase sets each dot's size and brightness; names + distance in AU,
         N toggles; hidden behind Mars and near the horizon. Check: the Sun direction from these elements matches the
         Mars24 sun model within 0.16°. On 8 Dec 2026 Earth is 1.11 AU away, an evening star ~36° from the Sun.
-  - [ ] B1b Leave Mars: heliocentric Float64 frame for the ship once it is far from Mars (Mars becomes one body among
-        many), the Sun as a light source at its true distance, planets as lit spheres when they are large on screen.
-- [ ] B2 Fast-travel drive: speed scales with distance to the nearest body, drops in gravity wells and air.
-- [ ] B3 Target list (planets, moons, Voyager 1, probes): distance and time-to-target on the HUD and cockpit screens,
-      speed relative to the nearest body, autopilot.
-- [ ] B5 Thin glowing atmosphere rim on bodies seen from space; other bodies drawn as lit impostors (colour + phase)
-      when small on screen, real spheres when large.
+  - [x] B1b (8 Dec 2026) Leave Mars: per-body frames (Mars-fixed on Mars, inertial ICRF elsewhere), the Sun as the
+        light at its true distance, every planet and the Moon a lit globe (texture, IAU pole/spin, Earth clouds + glint,
+        Saturn's rings with the planet's shadow). Returning to Mars restores the terrain, sky and rocks.
+- [x] B2 (8 Dec 2026) Warp drive: climb out of the air, align 1.8 s, charge 1.5 s, jump 5-9 s (log of distance), drop
+      out on the sunlit side. Light streaks, FOV kick, flash. Mars → Earth tested (7.3 s jump), Mars → Moon 15.5 s
+      door to door including the climb.
+- [x] B3 (8 Dec 2026) Solar System map (M): 3D orbits, drag/zoom, click or 1-9 to pick, info panel (radius, a short note), Enter to warp; minimap bottom left; HUD shows the target and distance while away.
+      Still to do: Voyager 1 and the probes as targets, real sub-light cruising between warps.
+- [x] B5 Atmosphere rims (shell shader) on the bodies that have air; far bodies stay dots sized by magnitude.
+- [ ] B6 Merge the two pages: the Voyager 1 view becomes a mode of the explorer (its probes, light-day sphere and
+      time controls on the big map), so there is one app. For now the explorer links back to the Voyager page.
 - [ ] B4 Generic planet module: any body with a heightmap gets the same quadtree (Mars code becomes "Body").
 
 ## Later (phase C: Earth and the Moon)

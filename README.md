@@ -83,6 +83,26 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
     The head turns toward where you look.
   - Helmet lamp (L): the right hand goes up to the helmet and clicks it; the lamp flickers as it strikes, warms from
     amber to white, and the beam (a soft visible cone at night) follows the helmet wherever you look.
+- **Fly to the other planets (one continuous world).** M opens the Solar System map: a 3D map you can turn (drag) and
+  zoom (wheel), with every planet and the Moon at its real position for the explorer's clock. Click a body (or press
+  its number) and Enter / "Warp": the ship climbs out of the air if it is on Mars, turns toward the target, charges and
+  jumps; streaks of light, a flash, and you drop out in orbit on the sunlit side, looking past the planet. The trip takes
+  5-9 s whatever the distance (Mars to Earth is ~76× the speed of light, for fun, not physics). From there the
+  minimap's Mars entry, or a landing site button, warps you back down to that site.
+  - Every planet and the Moon is a lit globe (real size, IAU pole and spin) with its texture, Earth with moving clouds,
+    sun glint on the oceans and a blue air rim, Saturn with its rings (which carry the planet's shadow), and the Sun at
+    its true size and brightness for that distance. You can fly around them but not land yet (phase C); a floor keeps
+    the ship above the lowest orbit.
+  - In space the lighting follows the real distance from the Sun (dim at Saturn, harsh at Mercury), and sunlight is
+    cut off when you fly into a planet's shadow.
+  - A small 3D minimap of the Solar System sits bottom left and shows where you are; M opens the big one.
+- **Ground up close (scanned assets).** Within ~150 m, rocks and boulders are 3D scans (Poly Haven, CC0) instanced by
+  the thousand, dusted on top with Mars dust, half sunk into the ground, and casting shadows. Within ~170 m, the ground
+  carries scanned gravelly sand and rocky soil textures (Poly Haven, CC0), projected tri-planar so cliffs don't
+  stretch them; they only change brightness and bumps, so the colour still comes from the real Mars colour map.
+- **Kestrel lights.** Red/green nav lights and a white strobe now glow (halos), and a landing light under the nose comes
+  on with the gear at dusk and night below 3 km, lighting a soft pool on the ground and the rocks. The engine glow turns
+  blue-white during a warp.
 - **Online with friends.** "Play online" (right side): one player hosts a room and sends the 5-letter code or the link;
   the others join. Each player has their own ship and astronaut (friends show in blue with a name tag). J in the ship
   flies you to your friend. Peer-to-peer (WebRTC through the free PeerJS broker), so no game server is needed.
@@ -99,7 +119,8 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
 
 Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll,
 X match velocity, Z brake, G gear, K landing assist (then 1-3 to pick a strip), V flight assist, T/Shift+T time ±1.5 h,
-Y back to now, F cockpit, B bloom, N planet names, 1-6 fly to a site, wheel camera distance.
+Y back to now, F cockpit, B bloom, N planet names, 1-6 fly to a site, wheel camera distance,
+M Solar System map (then click or 1-9 to pick, Enter to warp, Esc to close).
 On foot: WASD walk, Shift run, Space jump, L lamp, F helmet view (third person ↔ helmet), E back in the ship,
 1-6 back aboard and fly to a site.
 
@@ -188,6 +209,10 @@ node tools/bin2png.js mars/data
   Voyager 2, New Horizons, Pioneer 10/11 use similar approximate asymptotes (about 1 AU accuracy).
 - **Stars:** bright-star list embedded in index.html (positions and magnitudes).
 - **Textures:** Solar System Scope 2K textures (CC BY 4.0, solarsystemscope.com), based on NASA imagery.
+- **Rock scans and ground textures:** Poly Haven (CC0, polyhaven.com): rocks `moon_rock_01`…`05`, boulders
+  `namaqualand_boulder_02`…`04` (decimated in Blender by `tools/blender/build_rocks.py` → `explorer/models/rocks.glb`,
+  8.1 MB), ground `gravelly_sand` and `dry_ground_rocks` (2k, turned into brightness/normal detail maps by
+  `tools/textures/prep_ground.py` → `explorer/textures/ground/`, 8.9 MB).
 
 ## Status
 
