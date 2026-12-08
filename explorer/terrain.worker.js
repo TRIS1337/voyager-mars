@@ -127,8 +127,10 @@ function dunes(px, py, pz, s, f){
 let EXAG = 1, FIELD = 0;
 function height(dx, dy, dz, s){
   const lat = Math.asin(Math.max(-1, Math.min(1, dy))) / D2R; let lon = Math.atan2(-dz, dx) / D2R; if (lon < 0) lon += 360;
-  const [h0, res] = molaH(lat, lon), px = dx * R, py = dy * R, pz = dz * R, f = FIELD = duneField(px, py, pz, h0);
-  return (h0 + detail(px, py, pz, s, res) + ripples(px, py, pz, s, f) + dunes(px, py, pz, s, f)) * EXAG;
+  // (no invented dune fields either: the dark sand regions come from the real colour map; the dune code is kept for
+  // when real dune outlines are added)
+  const [h0, res] = molaH(lat, lon), px = dx * R, py = dy * R, pz = dz * R, f = FIELD = 0;
+  return (h0 + detail(px, py, pz, s, res) + ripples(px, py, pz, s, f)) * EXAG;
 }
 
 // ---- one chunk: positions relative to its centre, normals, heights, plus skirts ----
