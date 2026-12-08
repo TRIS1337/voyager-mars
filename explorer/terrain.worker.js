@@ -118,32 +118,52 @@ function craters(px, py, pz, s, res){
   }
   return h;
 }
-function ripples(px, py, pz, s){
+function ripples(px, py, pz, s, field){
   if (s > 1.2) return 0;
   const sand = vnoise3(px / 240, py / 240, pz / 240, 21) + 0.5 * vnoise3(px / 97, py / 97, pz / 97, 26);
-  const k = Math.min(1, Math.max(0, (sand - 0.05) / 0.3)); if (k <= 0) return 0;
+  const k = Math.max(field, Math.min(1, Math.max(0, (sand - 0.05) / 0.3))); if (k <= 0) return 0;
   const ph = (px * 0.8 + pz * 0.6 + py * 0.3) * (6.2831853 / 5.5) + 3 * vnoise3(px / 31, py / 31, pz / 31, 8);
   return k * Math.min(1, (1.2 - s) / 0.6) * 0.09 * (Math.pow(0.5 + 0.5 * Math.sin(ph), 1.6) - 0.4);
 }
-// full elevation at a unit direction, for a vertex spacing s (detail finer than s is left out)
+// dune fields: dark basaltic sand gathered in low ground (northern plains, crater and canyon floors), 0..1
+function duneField(px, py, pz, h0){
+  const n = vnoise3(px / 26000, py / 26000, pz / 26000, 61) + 0.5 * vnoise3(px / 9000, py / 9000, pz / 9000, 62);
+  const low = Math.min(1, Math.max(0, (1000 - h0) / 5000)), t = Math.min(1, Math.max(0, (n + 0.25 * low - 0.33) / 0.12));
+  return t * t * (3 - 2 * t);
+}
+// transverse dunes across a steady wind: a long gentle windward slope and a short steep slip face (~30°),
+// ~190 m apart (the warp makes it 120-300), 6-20 m high, crests bent by the noise. The wind's poles sit at 60°N 20°E / 60°S 200°E, far from the landing sites.
+const WIND = [0.47, 0.866, -0.171];
+function dunes(px, py, pz, s, f){
+  if (f <= 0 || s > 60) return 0;
+  const warp = 1.6 * vnoise3(px / 700, py / 700, pz / 700, 63) + 0.6 * vnoise3(px / 260, py / 260, pz / 260, 64);
+  const ph = (px * WIND[0] + py * WIND[1] + pz * WIND[2]) / 190 + warp, t = ph - Math.floor(ph);
+  let y = t < 0.78 ? t / 0.78 : (1 - t) / 0.22; y = y * y * (3 - 2 * y);
+  const amp = (6 + 14 * (vnoise3(px / 3000, py / 3000, pz / 3000, 65) + 0.5)) * f;
+  return Math.min(1, (60 - s) / 30) * amp * (y - 0.5);              // zero mean: the field keeps the real (MOLA) mean height
+}
+// full elevation at a unit direction, for a vertex spacing s (detail finer than s is left out); times the exaggeration
+// (1 = true height, the default). FIELD keeps the last dune-field weight for the chunk's sand colour.
+let EXAG = 1, FIELD = 0;
 function height(dx, dy, dz, s){
   const lat = Math.asin(Math.max(-1, Math.min(1, dy))) / D2R; let lon = Math.atan2(-dz, dx) / D2R; if (lon < 0) lon += 360;
-  const [h0, res] = molaH(lat, lon), px = dx * R, py = dy * R, pz = dz * R;
-  return h0 + detail(px, py, pz, s, res) + craters(px, py, pz, s, res) + ripples(px, py, pz, s);
+  const [h0, res] = molaH(lat, lon), px = dx * R, py = dy * R, pz = dz * R, f = FIELD = duneField(px, py, pz, h0);
+  return (h0 + detail(px, py, pz, s, res) + craters(px, py, pz, s, res) + ripples(px, py, pz, s, f) + dunes(px, py, pz, s, f)) * EXAG;
 }
 
 // ---- one chunk: positions relative to its centre, normals, heights, plus skirts ----
 function buildChunk(m){
   const { face, u0, v0, size, cx, cy, cz } = m, M = N + 3, step = size / N;
   const spacing = R * size * Math.PI / 4 / N;                    // approx metres between vertices
-  const H = new Float64Array(M * M), P = new Float64Array(M * M * 3), d = [0, 0, 0];
+  const H = new Float64Array(M * M), P = new Float64Array(M * M * 3), F = new Float32Array(M * M), d = [0, 0, 0];
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++){
     cubeDir(face, u0 + (i - 1) * step, v0 + (j - 1) * step, d);
     const h = height(d[0], d[1], d[2], spacing), r = R + h, o = j * M + i;
-    H[o] = h; P[o * 3] = d[0] * r; P[o * 3 + 1] = d[1] * r; P[o * 3 + 2] = d[2] * r;
+    H[o] = h; F[o] = FIELD; P[o * 3] = d[0] * r; P[o * 3 + 1] = d[1] * r; P[o * 3 + 2] = d[2] * r;
   }
   const V = (N + 1) * (N + 1), E = 4 * (N + 1);
   const pos = new Float32Array((V + E) * 3), nrm = new Float32Array((V + E) * 3), dir = new Float32Array((V + E) * 3), hts = new Float32Array(V);
+  const sand = new Float32Array((V + E) * 2);                    // dune-field weight, true elevation (for the rock strata)
   const skirt = spacing * 3 + 30;
   let k = 0;
   const put = (o, drop) => {
@@ -156,16 +176,66 @@ function buildChunk(m){
     let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const nl = Math.hypot(nx, ny, nz) || 1;
     if (nx * ux + ny * uy + nz * uz < 0){ nx = -nx; ny = -ny; nz = -nz; }
     nrm[k * 3] = nx / nl; nrm[k * 3 + 1] = ny / nl; nrm[k * 3 + 2] = nz / nl;
-    dir[k * 3] = ux; dir[k * 3 + 1] = uy; dir[k * 3 + 2] = uz; k++;
+    dir[k * 3] = ux; dir[k * 3 + 1] = uy; dir[k * 3 + 2] = uz; sand[k * 2] = F[o]; sand[k * 2 + 1] = H[o] / EXAG; k++;
   };
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++){ const o = (j + 1) * M + (i + 1); hts[j * (N + 1) + i] = H[o]; put(o, 0); }
   // skirts: the four edges again, dropped below the surface to hide cracks between levels
-  for (let i = 0; i <= N; i++) put(1 * M + (i + 1), skirt);
-  for (let i = 0; i <= N; i++) put((N + 1) * M + (i + 1), skirt);
-  for (let j = 0; j <= N; j++) put((j + 1) * M + 1, skirt);
-  for (let j = 0; j <= N; j++) put((j + 1) * M + (N + 1), skirt);
+  const SK = [];                                                  // which grid vertex each skirt vertex copies
+  for (let i = 0; i <= N; i++){ put(1 * M + (i + 1), skirt); SK.push(i); }
+  for (let i = 0; i <= N; i++){ put((N + 1) * M + (i + 1), skirt); SK.push(N * (N + 1) + i); }
+  for (let j = 0; j <= N; j++){ put((j + 1) * M + 1, skirt); SK.push(j * (N + 1)); }
+  for (let j = 0; j <= N; j++){ put((j + 1) * M + (N + 1), skirt); SK.push(j * (N + 1) + N); }
   let mn = Infinity, mx = -Infinity; for (let i = 0; i < V; i++){ if (hts[i] < mn) mn = hts[i]; if (hts[i] > mx) mx = hts[i]; }
-  return { id: m.id, pos, nrm, dir, hts, mn, mx, spacing };
+  const mo = new Float32Array((V + E) * 4), mo2 = new Float32Array((V + E) * 3), mon = new Float32Array((V + E) * 3);
+  if (size < 2) morphTargets(m, step, spacing, P, M, nrm, mo, mo2, mon, SK);
+  return { id: m.id, pos, nrm, dir, hts, mn, mx, spacing, sand, mo, mo2, mon };
+}
+// ---- geomorphing: where each vertex sits on the parent chunk's surface (and on the grandparent's), so the shader can
+// slide a chunk into its parent's shape as it nears the distance where the two swap. Nothing pops.
+// The parent has every other vertex; in between, its surface is the average of two of them, along the cell's diagonal
+// (i,j)->(i+1,j+1) for cell centres, as the shared index draws it.
+function lerpGrid(A, idx, i, j, out){
+  const a = i >> 1, b = j >> 1, o1 = idx(a, b), o2 = idx(a + (i & 1), b + (j & 1));
+  out[0] = (A[o1] + A[o2]) / 2; out[1] = (A[o1 + 1] + A[o2 + 1]) / 2; out[2] = (A[o1 + 2] + A[o2 + 2]) / 2; return out;
+}
+function morphTargets(m, step, spacing, P, M, nrm, mo, mo2, mon, SK){
+  const { face, u0, v0, size } = m, d = [0, 0, 0], t = [0, 0, 0], H2 = N / 2, MP = H2 + 3;
+  // parent vertices (with a ring around for normals), at the parent's detail
+  const PP = new Float64Array(MP * MP * 3), pp = (p, q) => ((q + 1) * MP + (p + 1)) * 3;
+  for (let q = -1; q <= H2 + 1; q++) for (let p = -1; p <= H2 + 1; p++){
+    cubeDir(face, u0 + 2 * p * step, v0 + 2 * q * step, d); const r = R + height(d[0], d[1], d[2], 2 * spacing), o = pp(p, q);
+    PP[o] = d[0] * r; PP[o + 1] = d[1] * r; PP[o + 2] = d[2] * r;
+  }
+  const NP = H2 + 1, np = (p, q) => (q * NP + p) * 3, PN = new Float64Array(NP * NP * 3), PD = new Float64Array(NP * NP * 3);
+  for (let q = 0; q <= H2; q++) for (let p = 0; p <= H2; p++){
+    const a = pp(p + 1, q), a0 = pp(p - 1, q), b = pp(p, q + 1), b0 = pp(p, q - 1), c = pp(p, q), o = np(p, q);
+    const ax = PP[a] - PP[a0], ay = PP[a + 1] - PP[a0 + 1], az = PP[a + 2] - PP[a0 + 2], bx = PP[b] - PP[b0], by = PP[b + 1] - PP[b0 + 1], bz = PP[b + 2] - PP[b0 + 2];
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const nl = Math.hypot(nx, ny, nz) || 1;
+    if (nx * PP[c] + ny * PP[c + 1] + nz * PP[c + 2] < 0){ nx = -nx; ny = -ny; nz = -nz; }
+    PN[o] = nx / nl; PN[o + 1] = ny / nl; PN[o + 2] = nz / nl;
+  }
+  // the grandparent, as offsets from the parent's surface at the parent's vertices
+  if (size < 1){
+    const NG = N / 4 + 1, ng = (a, b) => (b * NG + a) * 3, GG = new Float64Array(NG * NG * 3);
+    for (let b = 0; b < NG; b++) for (let a = 0; a < NG; a++){
+      cubeDir(face, u0 + 4 * a * step, v0 + 4 * b * step, d); const r = R + height(d[0], d[1], d[2], 4 * spacing), o = ng(a, b);
+      GG[o] = d[0] * r; GG[o + 1] = d[1] * r; GG[o + 2] = d[2] * r;
+    }
+    for (let q = 0; q <= H2; q++) for (let p = 0; p <= H2; p++){ lerpGrid(GG, ng, p, q, t); const o = np(p, q), c = pp(p, q);
+      PD[o] = t[0] - PP[c]; PD[o + 1] = t[1] - PP[c + 1]; PD[o + 2] = t[2] - PP[c + 2]; }
+  }
+  const pe = R * 2 * size * Math.PI / 4;                          // the parent's edge length: sets the morph distances
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++){
+    const k = j * (N + 1) + i, o = ((j + 1) * M + (i + 1)) * 3;
+    lerpGrid(PP, pp, i, j, t); mo[k * 4] = t[0] - P[o]; mo[k * 4 + 1] = t[1] - P[o + 1]; mo[k * 4 + 2] = t[2] - P[o + 2]; mo[k * 4 + 3] = pe;
+    lerpGrid(PD, np, i, j, t); mo2[k * 3] = t[0]; mo2[k * 3 + 1] = t[1]; mo2[k * 3 + 2] = t[2];
+    lerpGrid(PN, np, i, j, t); const l = Math.hypot(t[0], t[1], t[2]) || 1;
+    mon[k * 3] = t[0] / l - nrm[k * 3]; mon[k * 3 + 1] = t[1] / l - nrm[k * 3 + 1]; mon[k * 3 + 2] = t[2] / l - nrm[k * 3 + 2];
+  }
+  const V = (N + 1) * (N + 1);
+  for (let s = 0; s < SK.length; s++){ const k = V + s, g = SK[s];   // skirts follow their edge vertex
+    for (let c = 0; c < 4; c++) mo[k * 4 + c] = mo[g * 4 + c];
+    for (let c = 0; c < 3; c++){ mo2[k * 3 + c] = mo2[g * 3 + c]; mon[k * 3 + c] = mon[g * 3 + c]; } }
 }
 
 // ---- rocks for one ground cell (a square on a cube face, ~40 m), seeded by the cell, nothing stored ----
@@ -182,7 +252,7 @@ function buildRocks(m){
   const { face, i, j, K, tier } = m, size = 2 / Math.pow(2, K), u0 = -1 + i * size, v0 = -1 + j * size;
   const c = cubeDir(face, u0 + size / 2, v0 + size / 2, [0, 0, 0]), cx = c[0] * R, cy = c[1] * R, cz = c[2] * R;
   const seed = hsh(face * 7919 + i, j, K, 77 + tier * 1000), rnd = (() => { let s = seed || 1; return () => (s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 4294967296; })();
-  const rk = rockiness(cx, cy, cz);
+  height(c[0], c[1], c[2], 1000); const rk = rockiness(cx, cy, cz) * (1 - 0.9 * FIELD);     // few rocks on the dunes
   // a power law in size, as measured at the Viking and Pathfinder sites: many small, few large
   const n = tier ? Math.floor(rk * 1000 * (0.6 + 0.8 * rnd())) : Math.floor(Math.pow(rk, 1.5) * 45 * (0.6 + 0.8 * rnd()));
   const out = [], d = [0, 0, 0], e = [0, 0, 0], f = [0, 0, 0];
@@ -210,18 +280,19 @@ function buildRocks(m){
     const sink = sz * (0.15 + 0.15 * rnd());
     out.push(d[0] * r - nx * sink - cx, d[1] * r - ny * sink - cy, d[2] * r - nz * sink - cz, sz, nx, ny, nz, rnd() * 6.2832, Math.floor(rnd() * 4), rnd());
   }
-  return { key: m.key, tier, cx, cy, cz, rocks: new Float32Array(out) };
+  return { key: m.key, tier, gen: m.gen, cx, cy, cz, rocks: new Float32Array(out) };
 }
 
 let ready = null;
 onmessage = async e => {
   const m = e.data;
   if (m.type === 'init'){ ready = load(m.base).then(() => postMessage({ type: 'ready' })).catch(err => postMessage({ type: 'error', msg: String(err) })); return; }
+  // every request says which height exaggeration it is for (the page keeps the old planet on screen while a new one builds)
   if (m.type === 'chunk'){
-    await ready;
+    await ready; EXAG = m.ex || 1;
     const r = buildChunk(m);
-    postMessage({ type: 'chunk', ...r }, [r.pos.buffer, r.nrm.buffer, r.dir.buffer, r.hts.buffer]);
+    postMessage({ type: 'chunk', ...r }, [r.pos.buffer, r.nrm.buffer, r.dir.buffer, r.hts.buffer, r.sand.buffer, r.mo.buffer, r.mo2.buffer, r.mon.buffer]);
   }
-  if (m.type === 'rocks'){ await ready; const r = buildRocks(m); postMessage({ type: 'rocks', ...r }, [r.rocks.buffer]); }
-  if (m.type === 'height'){ await ready; postMessage({ type: 'height', id: m.id, h: height(m.dx, m.dy, m.dz, m.s || 1) }); }
+  if (m.type === 'rocks'){ await ready; EXAG = m.ex || 1; const r = buildRocks(m); postMessage({ type: 'rocks', ...r }, [r.rocks.buffer]); }
+  if (m.type === 'height'){ await ready; EXAG = m.ex || 1; postMessage({ type: 'height', id: m.id, h: height(m.dx, m.dy, m.dz, m.s || 1) }); }
 };
