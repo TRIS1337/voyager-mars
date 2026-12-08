@@ -95,7 +95,7 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       - The helmet lamp follows the head, with a hand-to-helmet gesture, strike flicker and a visible beam.
       - Landing assist K: finds flat strips, you pick one, and it flies a plane-style approach to a wheels-on touchdown
         and rollout. Plane-style touchdowns also work by hand, with taxiing and a rolling take-off.
-      - No more invented craters.
+      - No more invented craters or noise-placed dune fields (owner's rule: improve, but add nothing that isn't there).
       - Mars from orbit fixed: the colour map's built-in dust dimming is no longer applied twice, and the haze is halved.
   - Waiting for the owner's OK (free assets, links to be checked): a sharper real colour map (USGS Viking MDIM 2.1
     colourised, public domain), scanned ground textures (Poly Haven, CC0), and scanned Mars rocks (Sketchfab, CC BY).

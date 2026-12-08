@@ -15,8 +15,8 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   It covers gentle relief octaves, sand ripples, and rocks (boulders to 4 m, plus dense cobbles and pebbles within 70 m).
   No craters are invented: every crater you see is a real one in the MOLA data.
   The rocks are generated per ~40 m ground cell in the workers and drawn instanced.
-  - Dune fields of dark basaltic sand gather in low ground: transverse dunes ~190 m apart and 6-20 m high, with a gentle
-    windward side and a ~30° slip face. Steep walls show layered beds (thick ~120 m and thin ~8 m bands by true elevation).
+  - No invented dune fields either (they were placed by noise, not data); the real dark sand regions show in the colour
+    map. Steep walls show layered beds (thick ~120 m and thin ~8 m bands by true elevation).
   - Geomorphing: far from you each chunk slides into its parent's (and grandparent's) shape, so when the quadtree swaps
     detail levels the two already match and nothing pops.
   - Terrain height slider (right panel): 1× (true MOLA heights, the default) up to 4×, for looking only. The old planet
@@ -172,8 +172,8 @@ node tools/bin2png.js mars/data
 - **Mars elevation:** NASA Mars Global Surveyor, MOLA (Mars Orbiter Laser Altimeter) MEGDR, PDS Geosciences Node,
   https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/ — files `meg004/megt90n000cb.img`,
   `meg016/megt90n000eb.img`, and range-read crops of `meg128/megt{00n,44n}{000,090,180,270}hb.img`. Public domain (NASA).
-- **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps, dune fields) is procedural, not measured.
-  Craters are not invented; only the measured ones are there.
+- **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps) is procedural, not measured.
+  Craters and dune fields are not invented; only the measured relief is there.
 - **Checked against published elevations** (Dec 2026, heights the explorer reads at each point vs NASA/MOLA values):
   Curiosity landing site −4,500 m (published −4,501 m), Perseverance −2,565 m (−2,569 m), Spirit −1,942 m (−1,944 m),
   Opportunity −1,386 m (−1,385 m), Olympus Mons summit 21,267 m (~21,229 m), lowest point in Hellas −8,173 m (~−8,200 m).
