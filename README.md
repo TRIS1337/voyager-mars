@@ -12,7 +12,8 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
 - **Far render distance.** Rendering is camera-relative (floating origin, Float64 world positions) with a logarithmic depth buffer.
   Chunks are hidden by horizon culling and frustum culling, and a chunk's parent stays drawn until all four children are ready.
 - **Detail you can walk on.** Below the data resolution, seeded procedural detail is a pure function of position, so nothing is stored.
-  It covers relief octaves, craters at five sizes, sand ripples, and rocks (boulders to 4 m, plus dense cobbles and pebbles within 70 m).
+  It covers gentle relief octaves, sand ripples, and rocks (boulders to 4 m, plus dense cobbles and pebbles within 70 m).
+  No craters are invented: every crater you see is a real one in the MOLA data.
   The rocks are generated per ~40 m ground cell in the workers and drawn instanced.
   - Dune fields of dark basaltic sand gather in low ground: transverse dunes ~190 m apart and 6-20 m high, with a gentle
     windward side and a ~30° slip face. Steep walls show layered beds (thick ~120 m and thin ~8 m bands by true elevation).
@@ -28,6 +29,9 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Shadows in two sun cascades: a sharp 2048² one around you, and a wide one so cliffs and canyon walls throw shadows on the land.
     Soft (bilinear 3×3) edges, and a normal offset instead of a large depth bias, so shadows stay attached to whatever casts them.
   - Seen from orbit, the sand colour and fine strata fade out with distance, so far terrain does not break into dark spots.
+  - The colour map was photographed from orbit through Mars' air, so it already holds the dust's dimming. The ground
+    shader takes out the extra dimming our own sky would add again (more over low ground than over the volcano tops),
+    so the planet from orbit matches the real photos: no glowing Olympus Mons, no overly dark Hellas.
   - Ground marks: footprints and dust puffs.
   - Bloom: the brightest parts of the frame (the sun, engine flames, hot metal, lamps) glow softly; B switches it off.
 - **Sky and time.** Mars time comes from NASA's Mars24 algorithm: season (Ls), the sun's sub-solar point, and local solar time.
@@ -42,7 +46,17 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   buffeting, and a landing score.
   - Flight assist holds you against gravity and turns Space/C into climb and sink rates.
   - Thin-air drag and entry heating are modelled.
-  - To land, put the gear down and touch down below 7 m/s.
+  - To land, put the gear down and touch down below 7 m/s, or land like a plane: wheels down, level, sinking slower than
+    4.5 m/s, at any ground speed up to 160 m/s. Then you roll out on the wheels: S brakes, A/D steer, W taxis, and
+    Space (over 35 m/s) lifts off again.
+  - Landing assist (K, or the button on the right): the flight computer looks ahead for flat strips of real ground
+    (1.4 km long; slope, cross-slope and bumps measured from the loaded MOLA surface) and marks the best three on the
+    ground. Press 1-3 (or click) to pick one. It then flies the approach by itself: down to a point 8 km out on the
+    extended centreline (swinging round from the side if you come from the wrong end), along a 4.5° glide path
+    through guide gates, gear down, a flare at 16 m, touchdown on the wheels, then rollout and braking to a stop. When
+    it gets close it looks again with the finer terrain and nudges the strip if a better spot is next to it. Any flight
+    key hands control back. Tested from 65 km up at Jezero: touchdown at 0.8 m/s sink, 2 m off the centreline,
+    307 m rollout, score 93.
   - Landing gear (modelled in Blender): a tricycle on wheels. The nose leg (with a taxi light and torque link) swings aft
     into a bay between two clamshell doors; each main leg folds inboard into the wing root, its wheel lying flat in a
     well under a door. Sequence on G (1.25 s): doors open, legs swing down and the braces lock straight, then the main
@@ -58,8 +72,17 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Cockpit: the pilot sits in a tub cut into the hull (seat, side consoles, stick and throttle in gloved hands, boots on
     the pedals), with three live screens (attitude, flight, nav map), a head-up display on a combiner glass, a master
     caution light, g-load head sway, and free look with the right mouse button.
-- **Astronaut.** A 1.8 m low-poly suit (~2,500 triangles: backpack, chest unit, gold visor, helmet lamps) with walk,
-  run and jump animations in 3.71 m/s² gravity.
+- **Astronaut.** A 1.8 m suit modelled in Blender (`tools/blender/build_astronaut.py` → `explorer/models/astronaut.glb`,
+  ~54,000 triangles): hard upper torso with bearings at the shoulders, life-support pack with tanks, grille and antenna,
+  chest unit with screen and lights, ridged hoses, helmet with a gold visor and two lamp pods, jointed gloves, lugged
+  boots, and a woven-fabric normal map. Each part rides on its own bone (hips, torso, head, shoulders, elbows, wrists,
+  hips, knees, ankles).
+  - Animation: walk and run gaits from measured joint-angle curves (blended by speed), arms swinging against the legs,
+    pelvis bob, sway and twist, and foot IK that plants each boot on the real ground. The jump has a crouch, push-off,
+    a tuck in the air, a reach for the ground and a knee-bending landing; the arms stay out to the sides.
+    The head turns toward where you look.
+  - Helmet lamp (L): the right hand goes up to the helmet and clicks it; the lamp flickers as it strikes, warms from
+    amber to white, and the beam (a soft visible cone at night) follows the helmet wherever you look.
 - **Online with friends.** "Play online" (right side): one player hosts a room and sends the 5-letter code or the link;
   the others join. Each player has their own ship and astronaut (friends show in blue with a name tag). J in the ship
   flies you to your friend. Peer-to-peer (WebRTC through the free PeerJS broker), so no game server is needed.
@@ -75,8 +98,10 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Measured at about 80 fps on the ground at Jezero (Windows, Chromium, 1.25× pixel ratio).
 
 Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll,
-X match velocity, Z brake, G gear, V flight assist, T/Shift+T time ±1.5 h, Y back to now, F cockpit, B bloom,
-N planet names, 1-6 fly to a site, wheel camera distance.
+X match velocity, Z brake, G gear, K landing assist (then 1-3 to pick a strip), V flight assist, T/Shift+T time ±1.5 h,
+Y back to now, F cockpit, B bloom, N planet names, 1-6 fly to a site, wheel camera distance.
+On foot: WASD walk, Shift run, Space jump, L lamp, F helmet view (third person ↔ helmet), E back in the ship,
+1-6 back aboard and fly to a site.
 
 Gamepad (any standard pad): in the ship, left stick steers, right stick strafes and climbs, RT/LT thrust, LB/RB roll,
 A boost, X match velocity, B brake, Y view, Start gear, Back flight assist, D-pad down step out. On foot, left stick walks,
@@ -147,7 +172,8 @@ node tools/bin2png.js mars/data
 - **Mars elevation:** NASA Mars Global Surveyor, MOLA (Mars Orbiter Laser Altimeter) MEGDR, PDS Geosciences Node,
   https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/ — files `meg004/megt90n000cb.img`,
   `meg016/megt90n000eb.img`, and range-read crops of `meg128/megt{00n,44n}{000,090,180,270}hb.img`. Public domain (NASA).
-- **Detail below the lidar grid** (small craters, rocks, pebbles, ripples, fine bumps) is procedural, not measured.
+- **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps, dune fields) is procedural, not measured.
+  Craters are not invented; only the measured ones are there.
 - **Checked against published elevations** (Dec 2026, heights the explorer reads at each point vs NASA/MOLA values):
   Curiosity landing site −4,500 m (published −4,501 m), Perseverance −2,565 m (−2,569 m), Spirit −1,942 m (−1,944 m),
   Opportunity −1,386 m (−1,385 m), Olympus Mons summit 21,267 m (~21,229 m), lowest point in Hellas −8,173 m (~−8,200 m).

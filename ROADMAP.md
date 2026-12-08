@@ -87,6 +87,19 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       Tested: gear cycle 1.25 s, physics landing at Jezero (rests 1.86 m above the ground on the wheels, score 68),
       step out and back in, no console errors.
 
+- [x] A17 Playtest fixes (8 Dec 2026):
+      - F works on foot, and the site buttons/1-6 work on foot (they take you back aboard first).
+      - New astronaut built in Blender (~54k triangles, rigid parts on bones).
+      - New gait animation (walk/run curves, foot IK), a jump with crouch, tuck and landing. Fixed the arms crossing in
+        jumps (the shoulder abduction sign was inverted).
+      - The helmet lamp follows the head, with a hand-to-helmet gesture, strike flicker and a visible beam.
+      - Landing assist K: finds flat strips, you pick one, and it flies a plane-style approach to a wheels-on touchdown
+        and rollout. Plane-style touchdowns also work by hand, with taxiing and a rolling take-off.
+      - No more invented craters.
+      - Mars from orbit fixed: the colour map's built-in dust dimming is no longer applied twice, and the haze is halved.
+  - Waiting for the owner's OK (free assets, links to be checked): a sharper real colour map (USGS Viking MDIM 2.1
+    colourised, public domain), scanned ground textures (Poly Haven, CC0), and scanned Mars rocks (Sketchfab, CC BY).
+
 ## Next (phase B: the whole solar system is flyable)
 - [ ] B1 One engine for both views: the explorer's Float64 floating-origin renderer draws the solar system too
       (planets as lit impostor sprites when small, spheres when large), so you can leave Mars in the ship.
