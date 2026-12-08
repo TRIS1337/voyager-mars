@@ -33,6 +33,12 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [x] A3 Entry effects: hot glow on the ship's front, plasma trail, camera buffeting (also near touchdown). Done.
 - [x] A4 Landing score (sink rate, sideways speed, level, ground slope), fuel gauge, refuel when landed. Done.
       Tuning idea: the plasma trail could use a soft shader instead of a cone; the score could be stored as a best per site.
+- [x] A11 Online play (8 Dec 2026): "Play online" panel, host a room (5-letter code + link `?room=CODE`) or join one.
+      Peer-to-peer WebRTC via the free public PeerJS broker (peerjs@1.5.4 from jsDelivr, loaded only when used); the host
+      relays states, 10 per second, dead-reckoned and smoothed. Friends fly a blue-tinted ship and wear blue suit bands,
+      with a name tag and distance. J (in the ship) flies you to the nearest friend. Tested with two tabs.
+      Limits / ideas: if the host leaves, the room ends; some strict networks block WebRTC (would need a TURN server);
+      no chat yet; everyone has their own sun clock (T shifts only yours); ship collisions between players are not modelled.
 - [ ] A5 X = match velocity with the nearest body (keep a separate brake), gamepad support.
 - [ ] A6 Terrain exaggeration slider (starts at 1x): scale heights in the worker, rebuild chunks on change.
 - [ ] A7 Geomorphing between detail levels (blend vertex heights by distance) so detail never pops.

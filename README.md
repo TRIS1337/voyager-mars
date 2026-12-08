@@ -33,6 +33,9 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - F switches between the chase and cockpit views.
 - **Astronaut.** A 1.8 m low-poly suit (~2,500 triangles: backpack, chest unit, gold visor, helmet lamps) with walk,
   run and jump animations in 3.71 m/s² gravity.
+- **Online with friends.** "Play online" (right side): one player hosts a room and sends the 5-letter code or the link;
+  the others join. Each player has their own ship and astronaut (friends show in blue with a name tag). J in the ship
+  flies you to your friend. Peer-to-peer (WebRTC through the free PeerJS broker), so no game server is needed.
 - **Plan.** `ROADMAP.md` lists what is done and what comes next, in order.
   - E steps out of a landed ship or back in. L turns on the helmet lamp, and F switches to the helmet view.
   - The HUD shows oxygen, temperature, pressure, the ship's bearing and local time.
