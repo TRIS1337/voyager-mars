@@ -14,6 +14,12 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
 - **Detail you can walk on.** Below the data resolution, seeded procedural detail is a pure function of position, so nothing is stored.
   It covers relief octaves, craters at five sizes, sand ripples, and rocks (boulders to 4 m, plus dense cobbles and pebbles within 70 m).
   The rocks are generated per ~40 m ground cell in the workers and drawn instanced.
+  - Dune fields of dark basaltic sand gather in low ground: transverse dunes ~190 m apart and 6-20 m high, with a gentle
+    windward side and a ~30° slip face. Steep walls show layered beds (thick ~120 m and thin ~8 m bands by true elevation).
+  - Geomorphing: far from you each chunk slides into its parent's (and grandparent's) shape, so when the quadtree swaps
+    detail levels the two already match and nothing pops.
+  - Terrain height slider (right panel): 1× (true MOLA heights, the default) up to 4×, for looking only. The old planet
+    stays on screen while the new one builds; the ship and astronaut keep their height above the ground.
   - Rare artifacts appear about once per 800 km²: a monolith, a ring of standing stones, buried ruins, or a derelict lander.
   - A "signal" readout points to the nearest one within 25 km.
 - **Look.**
@@ -21,6 +27,7 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Lighting: ACES filmic tone mapping with eye adaptation, measured Mars albedos, and an environment map of the sky.
   - Shadows in two sun cascades: a sharp 2048² one around you, and a wide one so cliffs and canyon walls throw shadows on the land.
   - Ground marks: footprints and dust puffs.
+  - Bloom: the brightest parts of the frame (the sun, engine flames, hot metal, lamps) glow softly; B switches it off.
 - **Sky and time.** Mars time comes from NASA's Mars24 algorithm: season (Ls), the sun's sub-solar point, and local solar time.
   - The stars and Milky Way turn about Mars' real celestial pole (IAU rotation elements).
   - Phobos and Deimos are drawn at true size and distance, and Phobos is eclipsed in Mars' shadow. Their orbital phase is approximate.
@@ -30,7 +37,9 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Flight assist holds you against gravity and turns Space/C into climb and sink rates.
   - Thin-air drag and entry heating are modelled.
   - To land, put the gear down and touch down below 7 m/s.
-  - F switches between the chase and cockpit views.
+  - F glides between the chase and cockpit views (0.6 s; on foot, between over-the-shoulder and the helmet).
+  - X matches velocity with the nearest body (Mars, or Phobos/Deimos when you are closer to them; with flight assist on it
+    then holds station by that moon). Z is a plain brake to zero speed.
   - Detail parts are modelled in Blender (`tools/blender/build_kestrel.py` → `explorer/models/kestrel.glb`): blended wing
     roots, shoulder intakes, tail fins with hinged rudders, and exhausts with turbine blades and 18 nozzle petals each.
     They move: the petals flare open with thrust, the rudders follow the yaw rate, the igniter rings glow with the burn,
@@ -55,8 +64,13 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Nothing is drawn while the tab or frame is hidden.
   - Measured at about 80 fps on the ground at Jezero (Windows, Chromium, 1.25× pixel ratio).
 
-Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll, X brake, G gear,
-V flight assist, T/Shift+T time ±1.5 h, Y back to now, F cockpit, 1-6 fly to a site, wheel camera distance.
+Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll,
+X match velocity, Z brake, G gear, V flight assist, T/Shift+T time ±1.5 h, Y back to now, F cockpit, B bloom,
+1-6 fly to a site, wheel camera distance.
+
+Gamepad (any standard pad): in the ship, left stick steers, right stick strafes and climbs, RT/LT thrust, LB/RB roll,
+A boost, X match velocity, B brake, Y view, Start gear, Back flight assist, D-pad down step out. On foot, left stick walks,
+right stick looks, A jumps, B runs, Y view, D-pad up lamp, D-pad down back in the ship.
 
 Published copy (private to the owner): https://claude.ai/artifact/16ecqMBogbJxfByncCaFBT
 
