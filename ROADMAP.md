@@ -39,6 +39,16 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       with a name tag and distance. J (in the ship) flies you to the nearest friend. Tested with two tabs.
       Limits / ideas: if the host leaves, the room ends; some strict networks block WebRTC (would need a TURN server);
       no chat yet; everyone has their own sun clock (T shifts only yours); ship collisions between players are not modelled.
+- [x] A12 Ship v3 and cockpit (8 Dec 2026). Detail parts built in Blender (`tools/blender/build_kestrel.py` →
+      `explorer/models/kestrel.glb`), mounted and animated in three.js: nozzle petals (instanced, 18 per engine) flare
+      with thrust, hinged rudders follow the yaw rate, igniter glow follows the burn, the canopy swings up when you step
+      out; friends' copies animate from their state (`w` = yaw rate added to the network message). Also fixed: inside-out
+      lathes, mirrored left wing, backwards hull texture and race number, plume pointing forward. Cockpit: an opening cut
+      in the hull with a tub, seat, consoles, pedals and dash, so the pilot sits in the ship instead of on top of it.
+      Built-in parts stand in if the GLB fails to load (tested).
+- [x] A13 Surface check (8 Dec 2026): heights at the four rover landing sites, Olympus summit and the Hellas low point
+      match published MOLA values within a few metres (numbers in README). Idea: 32 px/deg global data (needs ~4x the
+      worker memory) for finer real relief between the six high-res sites.
 - [ ] A5 X = match velocity with the nearest body (keep a separate brake), gamepad support.
 - [ ] A6 Terrain exaggeration slider (starts at 1x): scale heights in the worker, rebuild chunks on change.
 - [ ] A7 Geomorphing between detail levels (blend vertex heights by distance) so detail never pops.

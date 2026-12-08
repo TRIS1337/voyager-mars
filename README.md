@@ -31,6 +31,14 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Thin-air drag and entry heating are modelled.
   - To land, put the gear down and touch down below 7 m/s.
   - F switches between the chase and cockpit views.
+  - Detail parts are modelled in Blender (`tools/blender/build_kestrel.py` → `explorer/models/kestrel.glb`): blended wing
+    roots, shoulder intakes, tail fins with hinged rudders, and exhausts with turbine blades and 18 nozzle petals each.
+    They move: the petals flare open with thrust, the rudders follow the yaw rate, the igniter rings glow with the burn,
+    and the canopy swings up on its rear hinge while the pilot is outside. Friends' ships animate from their own state.
+    If the model file cannot load, simpler built-in parts are used.
+  - Cockpit: the pilot sits in a tub cut into the hull (seat, side consoles, stick and throttle in gloved hands, boots on
+    the pedals), with three live screens (attitude, flight, nav map), a head-up display on a combiner glass, a master
+    caution light, g-load head sway, and free look with the right mouse button.
 - **Astronaut.** A 1.8 m low-poly suit (~2,500 triangles: backpack, chest unit, gold visor, helmet lamps) with walk,
   run and jump animations in 3.71 m/s² gravity.
 - **Online with friends.** "Play online" (right side): one player hosts a room and sends the 5-letter code or the link;
@@ -59,6 +67,9 @@ index.html              Solar-system page (all code inline, ~75 KB)
 textures/               Planet / Sun / Moon / ring textures (13 files, 5.9 MB)
 explorer/index.html     Mars Explorer (whole planet, 1:1), opened from the Mars card in a full-screen iframe
 explorer/terrain.worker.js  Terrain chunks and rocks, built in Web Workers from the MOLA data
+explorer/models/kestrel.glb  The ship's Blender-built detail parts (0.8 MB)
+tools/blender/build_kestrel.py  Builds kestrel.glb in Blender: blender -b --factory-startup --python tools/blender/build_kestrel.py
+tools/blender/kestrel.blend     The same parts as a Blender file, for editing by hand
 mars/index.html         The older local-patch Mars explorer (still works on its own at /mars/)
 mars/textures/2k_mars.jpg   Colour map for the Mars globe and ground tint
 mars/data/sites.json    Crop bounds of the 6 high-res landing sites
@@ -113,6 +124,11 @@ node tools/bin2png.js mars/data
   https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/ — files `meg004/megt90n000cb.img`,
   `meg016/megt90n000eb.img`, and range-read crops of `meg128/megt{00n,44n}{000,090,180,270}hb.img`. Public domain (NASA).
 - **Detail below the lidar grid** (small craters, rocks, pebbles, ripples, fine bumps) is procedural, not measured.
+- **Checked against published elevations** (Dec 2026, heights the explorer reads at each point vs NASA/MOLA values):
+  Curiosity landing site −4,500 m (published −4,501 m), Perseverance −2,565 m (−2,569 m), Spirit −1,942 m (−1,944 m),
+  Opportunity −1,386 m (−1,385 m), Olympus Mons summit 21,267 m (~21,229 m), lowest point in Hellas −8,173 m (~−8,200 m).
+  The site crops and the global grid agree to within 6 m where they overlap. The measured shape is only as fine as the
+  grid: ~3.7 km between samples globally and ~463 m at the six sites.
 - **Mars time and sky:** Mars24 algorithm (NASA GISS, Allison & McEwen 2000) for Ls, local solar time, Mars Sol Date;
   IAU 2009 rotation elements for Mars' pole and spin; sun colour/haze modelled approximately.
 - **Planet positions:** JPL "Approximate Positions of the Planets" (E. M. Standish), J2000 Keplerian elements and rates;
