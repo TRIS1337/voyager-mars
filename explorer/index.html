@@ -54,7 +54,8 @@ addEventListener('error', e => err(String(e.message || e)));
    (floating origin), a ray-marched dusty atmosphere, and a ship you fly from orbit to the ground.
    ====================================================================================================== */
 const R = 3396000, MU = 4.2828e13, D2R = Math.PI / 180;
-const N = 32, MAXL = 17, SPLIT = 1.9;              // grid per chunk, deepest level (~1.3 m spacing), split distance factor
+const N = 32, MAXL = 17, SPLIT_MAX = 1.9;          // grid per chunk, deepest level (~1.3 m spacing), split distance factor
+let SPLIT = SPLIT_MAX;                              // lowered at run time on slow GPUs (fewer, coarser chunks), raised back when fast
 const DATA = '../mars/data/';
 
 // ---------------------------------------------------------------- renderer, camera at the origin
@@ -617,7 +618,7 @@ function faceDir(target){ // point the nose at a world position, top toward loca
 }
 const keys = {};
 let mouseDX = 0, mouseDY = 0, locked = false, camDist = 34, camQ = new THREE.Quaternion();
-canvas.addEventListener('click', () => { if (!locked) canvas.requestPointerLock?.(); });
+canvas.addEventListener('click', () => { if (!locked){ try { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 addEventListener('mousemove', e => { if (locked){ mouseDX += e.movementX; mouseDY += e.movementY; } });
 addEventListener('wheel', e => { const f = e.deltaY > 0 ? 1.12 : 0.89; if (A.on) A.dist = Math.min(14, Math.max(1.6, A.dist * f)); else camDist = Math.min(600, Math.max(14, camDist * f)); }, { passive: true });
@@ -1207,7 +1208,7 @@ function hud(){
       ['speed', A.spd.toFixed(1) + ' m/s'], ['elevation', fmtD(elev)], ['position', `${lat.toFixed(4)}° ${lon.toFixed(4)}°E`],
       ['local time', localTime(lon) + (timeOffset ? ' *' : '')], ['season', season(MT.Ls)],
       ['gravity', (MU / (v3.len(A.pos) ** 2)).toFixed(2) + ' m/s²'], ['lamp', A.lamp ? 'on' : 'off'], ...signalRow(A.pos, A.F),
-      ['detail', `${drawn} chunks · ${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x`],
+      ['detail', `${drawn} chunks · ${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x${SPLIT < SPLIT_MAX ? ' · lod ' + SPLIT.toFixed(1) : ''}`],
     ];
     $('rows').innerHTML = rows.map(([a, b]) => `<div class="row"><span class="k">${a}</span><span>${b}</span></div>`).join('');
     return;
@@ -1224,7 +1225,7 @@ function hud(){
     ['mode', S.assist ? 'flight assist' : 'newtonian'], ['gear', S.gear > 0.95 ? 'down' : S.gear < 0.05 ? 'up' : 'moving'],
     ['fuel', `<span style="letter-spacing:-1px;color:${S.fuel < 15 ? '#ff8a5c' : '#9fd8ff'}">${'█'.repeat(Math.round(S.fuel / 10))}${'░'.repeat(10 - Math.round(S.fuel / 10))}</span> ${S.fuel.toFixed(0)} %${S.landed && S.fuel < 100 ? ' · refuelling' : ''}`],
     ...signalRow(S.pos, (() => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q); return [f.x, f.y, f.z]; })()),
-    ['detail', `${drawn} chunks · ${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x`],
+    ['detail', `${drawn} chunks · ${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x${SPLIT < SPLIT_MAX ? ' · lod ' + SPLIT.toFixed(1) : ''}`],
   ];
   if (S.heat > 0.4) rows.unshift(['', '<span class="warn">ENTRY HEATING</span>']);
   if (S.fuel <= 0) rows.unshift(['', '<span class="warn">TANKS DRY · land on RCS and assist</span>']);
@@ -1279,7 +1280,7 @@ function placeShadows(sd, lit){
 }
 
 // ---------------------------------------------------------------- main loop
-let last = performance.now(), emaMs = 16, slow = 0, fast = 0;
+let last = performance.now(), emaMs = 16, slow = 0, fast = 0, slowL = 0, fastL = 0;
 const tmpQ = new THREE.Quaternion();
 function frame(now){
   requestAnimationFrame(frame);
@@ -1294,6 +1295,10 @@ function run(dt){
   // dynamic resolution: keep it smooth first, sharp second
   if (emaMs > 24 && pixScale > 0.5){ if (++slow > 40){ pixScale = Math.max(0.5, pixScale - 0.1); resize(); slow = 0; } } else slow = 0;
   if (emaMs < 13 && pixScale < pixMax){ if (++fast > 120){ pixScale = Math.min(pixMax, pixScale + 0.1); resize(); fast = 0; } } else fast = 0;
+  // still slow at the lowest resolution: the GPU is busy with terrain geometry, so draw fewer, coarser chunks.
+  // Detail comes back first when there is plenty of headroom, before resolution climbs again.
+  if (emaMs > 24 && pixScale <= 0.51 && SPLIT > 1.1){ if (++slowL > 45){ SPLIT = Math.max(1.1, SPLIT - 0.2); slowL = 0; } } else slowL = 0;
+  if (emaMs < 12 && SPLIT < SPLIT_MAX){ if (++fastL > 150){ SPLIT = Math.min(SPLIT_MAX, SPLIT + 0.1); fastL = 0; } } else fastL = 0;
   if (A.on){
     footStep(dt); animAstro(dt);
     // third person: over the shoulder, orbiting with the mouse; never below the ground
