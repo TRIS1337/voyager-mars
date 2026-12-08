@@ -76,10 +76,27 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       31 ms p90 (~42 fps, 333 chunks, lod 1.3, 0.5x resolution).)
       Next performance ideas: merge the skirt draw into the chunk, cheaper rock shadows, a "low" preset.
       Test tip: the in-app preview throttles hidden tabs; drive frames with `__mx.run(1/60)` from the console.
+- [x] A15 Fixes from playtesting (8 Dec 2026): dark "leopard spots" on Mars from orbit (the dune sand colour and fine strata
+      aliased at distance: both now fade with distance, dune fields are larger and rarer); shadows floated and had stepped
+      edges (now a normal offset instead of a big slope bias, and bilinear 3x3 filtering).
+- [x] A16 Landing gear redesigned from scratch in Blender (8 Dec 2026): tricycle gear on wheels that retracts into bays
+      cut into the belly. Nose leg: trunnion, oleo with chrome piston, fork, torque link, taxi light, twin side braces,
+      swings aft between two clamshell doors. Main legs: fold inboard into the wing roots, wheels stowed flat in wells
+      under doors that close again once the gear is down; one folding brace each. Braces are solved per frame (two links
+      and a knee, straight and locked when down). Oleos compress 8 cm when standing. Friends' ships run the same sequence.
+      Tested: gear cycle 1.25 s, physics landing at Jezero (rests 1.86 m above the ground on the wheels, score 68),
+      step out and back in, no console errors.
 
 ## Next (phase B: the whole solar system is flyable)
 - [ ] B1 One engine for both views: the explorer's Float64 floating-origin renderer draws the solar system too
       (planets as lit impostor sprites when small, spheres when large), so you can leave Mars in the ship.
+  - [x] B1a (8 Dec 2026) The planets in the explorer's sky at their true directions from Mars for the explorer's clock
+        (JPL approximate elements, the same as the solar-system view; Earth split from the Earth-Moon barycentre, the Moon
+        drawn beside it). Magnitude from distance and phase sets each dot's size and brightness; names + distance in AU,
+        N toggles; hidden behind Mars and near the horizon. Check: the Sun direction from these elements matches the
+        Mars24 sun model within 0.16°. On 8 Dec 2026 Earth is 1.11 AU away, an evening star ~36° from the Sun.
+  - [ ] B1b Leave Mars: heliocentric Float64 frame for the ship once it is far from Mars (Mars becomes one body among
+        many), the Sun as a light source at its true distance, planets as lit spheres when they are large on screen.
 - [ ] B2 Fast-travel drive: speed scales with distance to the nearest body, drops in gravity wells and air.
 - [ ] B3 Target list (planets, moons, Voyager 1, probes): distance and time-to-target on the HUD and cockpit screens,
       speed relative to the nearest body, autopilot.

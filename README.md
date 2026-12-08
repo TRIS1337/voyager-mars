@@ -26,17 +26,27 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Physically based single-scattering dust atmosphere: a butterscotch sky with a blue halo round the sun, and aerial perspective on the ground.
   - Lighting: ACES filmic tone mapping with eye adaptation, measured Mars albedos, and an environment map of the sky.
   - Shadows in two sun cascades: a sharp 2048² one around you, and a wide one so cliffs and canyon walls throw shadows on the land.
+    Soft (bilinear 3×3) edges, and a normal offset instead of a large depth bias, so shadows stay attached to whatever casts them.
+  - Seen from orbit, the sand colour and fine strata fade out with distance, so far terrain does not break into dark spots.
   - Ground marks: footprints and dust puffs.
   - Bloom: the brightest parts of the frame (the sun, engine flames, hot metal, lamps) glow softly; B switches it off.
 - **Sky and time.** Mars time comes from NASA's Mars24 algorithm: season (Ls), the sun's sub-solar point, and local solar time.
   - The stars and Milky Way turn about Mars' real celestial pole (IAU rotation elements).
   - Phobos and Deimos are drawn at true size and distance, and Phobos is eclipsed in Mars' shadow. Their orbital phase is approximate.
+  - The planets are where they really are, as seen from Mars: Mercury, Venus, Earth with the Moon beside it, Jupiter, Saturn,
+    Uranus and Neptune (JPL approximate orbital elements). Brightness follows distance and phase, so Earth is a blue
+    evening or morning "star". Names and distances (AU) are shown next to the ones you can see; N switches the names.
+    Check: the Sun's direction from these orbits agrees with the Mars24 sun model to 0.16°.
 - **Ship.** "Kestrel", an original ~19 m one-seat racer (lifting-body hull, offset canopy, unequal wings, twin engines,
   worn paint and heat tiles), with Newtonian 6-DOF flight, fuel (refills when landed), entry glow, plasma trail and
   buffeting, and a landing score.
   - Flight assist holds you against gravity and turns Space/C into climb and sink rates.
   - Thin-air drag and entry heating are modelled.
   - To land, put the gear down and touch down below 7 m/s.
+  - Landing gear (modelled in Blender): a tricycle on wheels. The nose leg (with a taxi light and torque link) swings aft
+    into a bay between two clamshell doors; each main leg folds inboard into the wing root, its wheel lying flat in a
+    well under a door. Sequence on G (1.25 s): doors open, legs swing down and the braces lock straight, then the main
+    doors close behind them. The oleo struts compress 8 cm when the ship stands on them.
   - F glides between the chase and cockpit views (0.6 s; on foot, between over-the-shoulder and the helmet).
   - X matches velocity with the nearest body (Mars, or Phobos/Deimos when you are closer to them; with flight assist on it
     then holds station by that moon). Z is a plain brake to zero speed.
@@ -66,7 +76,7 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
 
 Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll,
 X match velocity, Z brake, G gear, V flight assist, T/Shift+T time ±1.5 h, Y back to now, F cockpit, B bloom,
-1-6 fly to a site, wheel camera distance.
+N planet names, 1-6 fly to a site, wheel camera distance.
 
 Gamepad (any standard pad): in the ship, left stick steers, right stick strafes and climbs, RT/LT thrust, LB/RB roll,
 A boost, X match velocity, B brake, Y view, Start gear, Back flight assist, D-pad down step out. On foot, left stick walks,
