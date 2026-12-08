@@ -29,6 +29,15 @@ canvas{display:block;width:100vw;height:100vh;outline:none}
 #banner small{display:block;font:400 14px 'JetBrains Mono',monospace;color:#e5d6c5;margin-top:6px}
 #banner.on{opacity:1}
 #bSpace[hidden]{display:none!important}
+#net{position:fixed;right:14px;top:304px;background:rgba(14,10,9,.66);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;font:500 13px Barlow,sans-serif;color:#f3e9dc;width:250px}
+#net [hidden]{display:none!important}
+#net button{all:unset;cursor:pointer;background:rgba(255,255,255,.08);border-radius:6px;padding:4px 9px;margin:2px 0}
+#net button:hover{background:rgba(255,150,90,.25)}
+#net #nOpen{background:none;padding:0;font-weight:600;color:#ffb27a}
+#net input{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);border-radius:6px;color:#f3e9dc;padding:4px 6px;font:12px 'JetBrains Mono',monospace;width:100px}
+#net .r{display:flex;gap:6px;align-items:center;margin-top:6px}
+#nStat{margin-top:6px;font:11px 'JetBrains Mono',monospace;color:#d9c7b4}
+.ntag{position:fixed;transform:translate(-50%,-100%);pointer-events:none;font:600 12px Barlow,sans-serif;color:#cfe0ff;background:rgba(10,20,40,.55);border:1px solid rgba(110,160,255,.35);border-radius:6px;padding:2px 7px;white-space:nowrap}
 #err{position:fixed;bottom:60px;left:14px;color:#ff8a6a;font:12px monospace;white-space:pre-wrap;max-width:80vw}
 </style>
 </head>
@@ -40,6 +49,14 @@ canvas{display:block;width:100vw;height:100vh;outline:none}
 <div id="hint" class="panel"><b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> brake · <b>G</b> gear · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · wheel: camera</div>
 <div id="banner"></div>
 <button id="bSpace" class="panel" hidden style="all:unset;position:fixed;right:14px;top:262px;background:rgba(14,10,9,.58);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 14px;font:500 13px Barlow,sans-serif;color:#f3e9dc;cursor:pointer">← Back to the Solar System</button>
+<div id="net"><button id="nOpen">👥 Play online</button>
+  <div id="nBox" hidden>
+    <div class="r">Name <input id="nName" maxlength="16" placeholder="Explorer"></div>
+    <div class="r"><button id="nHost">Host a room</button><button id="nLeave">Leave</button></div>
+    <div class="r"><input id="nCode" maxlength="5" placeholder="CODE"><button id="nJoin">Join</button></div>
+    <div class="r" id="nLinkRow" hidden><input id="nLink" readonly style="width:150px"><button id="nCopy">Copy</button></div>
+    <div id="nStat">Host a room, or type your friend's code. J (in the ship) flies to them.</div>
+  </div></div>
 <div id="err"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
@@ -819,6 +836,9 @@ AB.arms = [-1, 1].map(s => { const sh = pivot(s * 0.26, 0.54, 0); AB.torso.add(s
   if (s < 0) el.add(box(0.07, 0.05, 0.09, mSuitD, 0, -0.14, -0.04));                                                           // cuff checklist
   return { sh, el }; });
 astro.traverse(o => { if (o.isMesh){ o.renderOrder = 4; o.castShadow = true; o.receiveShadow = true; } });
+const AB0 = AB, A0 = A;                                           // names let other players' copies find their bones
+AB.hips.name = 'hips'; AB.torso.name = 'torso'; AB.head.name = 'head';
+AB.legs.forEach((l, i) => { l.th.name = 'th' + i; l.kn.name = 'kn' + i; }); AB.arms.forEach((a, i) => { a.sh.name = 'sh' + i; a.el.name = 'el' + i; });
 const helmetLamp = new THREE.SpotLight(0xfff0dc, 0, 60, 0.45, 0.4, 1.6); scene.add(helmetLamp); scene.add(helmetLamp.target);
 const lampSpill = new THREE.PointLight(0xffd9b0, 0, 7, 1.5); scene.add(lampSpill);      // lamp light bouncing back off the ground onto the suit
 // footprints: boot prints pressed into the dust, kept in world coordinates (the last 600 steps)
@@ -1099,7 +1119,7 @@ function placeArtifacts(){
     _rb.makeBasis(_rx.set(...a.ex), _ry.set(...a.dir), _rz.set(...a.ez)); a.group.quaternion.setFromRotationMatrix(_rb);
   }
 }
-function animAstro(dt){
+function animAstro(dt, AB = AB0, A = A0){                          // also drives other players' astronauts
   const sp = A.spd, run = sp > 2.4, amp = Math.min(1, sp / 1.4) * (run ? 0.95 : 0.6);
   A.phase += sp * dt * (run ? 2.0 : 3.1);
   const s = Math.sin(A.phase);
@@ -1382,10 +1402,144 @@ function run(dt){
   takeChunks();
   for (const n of roots) visit(n, camR);
   pump();
-  drawPrints(); rocksUpdate(dt); artifactsUpdate(dt); dustUpdate(dt); moonsUpdate();
+  drawPrints(); rocksUpdate(dt); artifactsUpdate(dt); dustUpdate(dt); moonsUpdate(); netUpdate(dt);
   renderer.render(scene, camera);
   if ((hudT += dt) > 0.1){ hudT = 0; hud(); }
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
+}
+
+// ---------------------------------------------------------------- online: explore with friends
+// Peer-to-peer (WebRTC) through the free public PeerJS broker, so the static site needs no game server.
+// One player hosts a room (a 5-letter code); others join it. The host relays everyone's state to everyone.
+// Each player sends its ship and astronaut 10 times a second; the others are dead-reckoned and smoothed in between.
+const NET = { peer: null, conns: [], host: false, code: '', me: Math.random().toString(36).slice(2, 10), name: '', others: new Map(), sendT: 0 };
+try { NET.name = localStorage.getItem('mx-name') || ''; } catch (e) {}
+heatShell.name = 'heat'; plume.name = 'plume'; plumeCore.name = 'plumeCore'; legs.name = 'legs';
+const mHullB = mHull.clone(), mAccB = mAcc.clone(), mBandB = mBand.clone();             // friends fly blue
+mHullB.color.set(0xa8c4ff); mAccB.color.set(0x2f7bff); mBandB.color.set(0x2f7bff); [mHullB, mAccB, mBandB].forEach(useEnv);
+const nStatus = t => { $('nStat').textContent = t; };
+const players = () => `${NET.others.size + 1} on Mars`;
+function makeOther(id){
+  const sh = ship.clone(true);
+  sh.traverse(o => { if (o.material === mHull) o.material = mHullB; else if (o.material === mAcc) o.material = mAccB; });
+  sh.getObjectByName('heat').visible = false;
+  const as = astro.clone(true), lg = mLampGlass.clone(); as.visible = false;
+  as.traverse(o => { if (o.material === mBand) o.material = mBandB; else if (o.material === mLampGlass) o.material = lg; });
+  const g = n => as.getObjectByName(n);
+  const B = { hips: g('hips'), torso: g('torso'), head: g('head'), legs: [0, 1].map(i => ({ th: g('th' + i), kn: g('kn' + i) })), arms: [0, 1].map(i => ({ sh: g('sh' + i), el: g('el' + i) })) };
+  scene.add(sh, as);
+  const tag = document.createElement('div'); tag.className = 'ntag'; document.body.appendChild(tag);
+  return { id, sh, as, B, lg, tag, legs: sh.getObjectByName('legs'), plume: sh.getObjectByName('plume'), plumeCore: sh.getObjectByName('plumeCore'),
+    a: { spd: 0, phase: 0, ground: true }, st: null, rx: 0, p: null, ap: null, conn: null };
+}
+function removeOther(id){ const o = NET.others.get(id); if (!o) return;
+  scene.remove(o.sh, o.as); o.tag.remove(); NET.others.delete(id); banner('PLAYER LEFT', (o.st && o.st.n || 'Explorer') + ' left · ' + players(), 2.5); nStatus(roomLine()); }
+function myState(){
+  return { t: 's', id: NET.me, n: NET.name || 'Explorer', m: A.on ? 1 : 0, sp: [S.pos[0], S.pos[1], S.pos[2]], sv: [S.vel[0], S.vel[1], S.vel[2]],
+    q: [S.q.x, S.q.y, S.q.z, S.q.w], g: S.gear, th: S.thrust, cr: S.crashed ? 1 : 0,
+    ap: A.on ? [A.pos[0], A.pos[1], A.pos[2]] : null, av: A.on ? [A.hv[0], A.hv[1], A.hv[2]] : null, f: A.on ? [A.face[0], A.face[1], A.face[2]] : null,
+    s: A.spd, gr: A.ground ? 1 : 0, l: A.lamp ? 1 : 0 };
+}
+function onMsg(msg, from){
+  if (!msg || msg.id === NET.me) return;
+  if (msg.t === 's'){
+    let o = NET.others.get(msg.id);
+    if (!o){ o = makeOther(msg.id); NET.others.set(msg.id, o); banner('PLAYER JOINED', msg.n + ' is on Mars · press J in your ship to fly to them', 4); }
+    o.st = msg; o.rx = performance.now(); o.conn = from; nStatus(roomLine());
+  } else if (msg.t === 'bye') removeOther(msg.id);
+  if (NET.host) for (const c of NET.conns) if (c !== from && c.open) c.send(msg);      // relay to the other guests
+}
+const roomLine = () => NET.code ? `Room ${NET.code} · ${players()}` : '';
+function loadPeer(){
+  return window.Peer ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = res; s.onerror = () => rej(new Error('could not load PeerJS')); document.head.appendChild(s); });
+}
+function wire(c){
+  c.on('open', () => { NET.conns.push(c); c.send(myState()); nStatus(roomLine()); });
+  c.on('data', d => onMsg(d, c));
+  c.on('close', () => { NET.conns = NET.conns.filter(x => x !== c); for (const [id, o] of NET.others) if (o.conn === c) removeOther(id);
+    if (!NET.host) nStatus('Disconnected from the host'); });
+  c.on('error', e => nStatus('Connection error: ' + (e.type || e.message)));
+}
+function leave(){ if (NET.peer){ for (const c of NET.conns) try { c.send({ t: 'bye', id: NET.me }); } catch (e) {} NET.peer.destroy(); }
+  NET.peer = null; NET.conns = []; NET.code = ''; for (const id of [...NET.others.keys()]) removeOther(id); }
+async function hostRoom(){
+  leave(); nStatus('Opening a room…');
+  try { await loadPeer(); } catch (e){ nStatus(e.message); return; }
+  const code = Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join('');
+  const peer = new Peer('vmars-' + code.toLowerCase(), { debug: 0 }); NET.peer = peer; NET.host = true;
+  peer.on('open', () => { NET.code = code; const link = location.origin + location.pathname + '?room=' + code;
+    $('nLink').value = link; $('nLinkRow').hidden = false; nStatus(roomLine() + ' · send your friend the code or link');
+    try { navigator.clipboard.writeText(link).then(() => nStatus(roomLine() + ' · link copied, send it to your friend'), () => {}); } catch (e) {} });
+  peer.on('connection', c => wire(c));
+  peer.on('error', e => { if (e.type === 'unavailable-id') hostRoom(); else nStatus('Online error: ' + e.type); });
+}
+async function joinRoom(code){
+  code = (code || '').trim().toUpperCase(); if (!code) return nStatus('Type your friend’s room code');
+  leave(); nStatus('Joining ' + code + '…');
+  try { await loadPeer(); } catch (e){ nStatus(e.message); return; }
+  const peer = new Peer({ debug: 0 }); NET.peer = peer; NET.host = false;
+  peer.on('open', () => { NET.code = code; wire(peer.connect('vmars-' + code.toLowerCase(), { serialization: 'json' })); });
+  peer.on('error', e => nStatus(e.type === 'peer-unavailable' ? `No room ${code} (is your friend's page still open?)` : 'Online error: ' + e.type));
+}
+addEventListener('beforeunload', () => leave());
+// J (in the ship): fly to the nearest other player, arriving 250 m above them, hovering
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyJ' || e.repeat || A.on || e.target.tagName === 'INPUT') return;
+  let best = null, bd = 1e18; for (const o of NET.others.values()) if (o.p){ const d = v3.len(v3.sub(o.st.m && o.ap ? o.ap : o.p, S.pos)); if (d < bd){ bd = d; best = o; } }
+  if (!best){ banner('NOBODY ONLINE', 'open "Play online" to host or join a room', 2.5); return; }
+  const base = best.st.m && best.ap ? best.ap : best.p, up = v3.norm(base), side = v3.norm(vcross(up, [0, 1, 0.3]));
+  S.pos = v3.add(v3.add(base, v3.mul(up, 250)), v3.mul(side, 120)); S.vel = best.st.m ? [0, 0, 0] : best.st.sv.slice(); S.w.set(0, 0, 0);
+  S.landed = false; S.crashed = 0; S.assist = true; faceDir(base); camQ.copy(S.q);
+  banner('WITH ' + (best.st.n || 'YOUR FRIEND').toUpperCase(), 'they are just below you · G gear, C to sink, land next to them', 3);
+});
+const _nq = new THREE.Quaternion(), _nv = new THREE.Vector3();
+function netUpdate(dt){
+  if (!NET.peer) return;
+  const now = performance.now();
+  if ((NET.sendT += dt) > 0.1 && NET.conns.length){ NET.sendT = 0; const m = myState(); for (const c of NET.conns) if (c.open) c.send(m); }
+  for (const [id, o] of NET.others){
+    const s = o.st; if (!s) continue;
+    if (now - o.rx > 20000){ removeOther(id); continue; }                      // silent for 20 s: gone
+    const age = Math.min(0.5, (now - o.rx) / 1000), k = Math.min(1, dt * 10);
+    // the ship: where it should be now (last report + velocity), eased toward; snap after big jumps
+    const tp = v3.add(s.sp, v3.mul(s.sv, age));
+    if (!o.p || v3.len(v3.sub(tp, o.p)) > 2000) o.p = tp; else o.p = v3.add(o.p, v3.mul(v3.sub(tp, o.p), k));
+    o.sh.position.set(o.p[0] - camPos[0], o.p[1] - camPos[1], o.p[2] - camPos[2]);
+    _nq.set(s.q[0], s.q[1], s.q[2], s.q[3]); o.sh.quaternion.slerp(_nq, k); o.sh.visible = !s.cr;
+    o.legs.scale.y = Math.max(0.02, s.g); o.legs.position.y = (1 - s.g) * 1.6; o.legs.visible = s.g > 0.03;
+    const fl = 0.9 + Math.random() * 0.2; o.plume.visible = o.plumeCore.visible = s.th > 0.02;
+    o.plume.scale.set(1, Math.max(0.01, (2 + s.th * 9) * fl), 1); o.plume.position.z = 9.7 + (1 + s.th * 4.5) * fl;
+    o.plumeCore.scale.set(1, Math.max(0.01, (1 + s.th * 4) * fl), 1); o.plumeCore.position.z = 9.6 + (0.5 + s.th * 2) * fl;
+    // the astronaut, when they are out walking
+    let tagAt = v3.add(o.p, v3.mul(v3.norm(o.p), 7));
+    o.as.visible = !!(s.m && s.ap);
+    if (o.as.visible){
+      const ta = v3.add(s.ap, v3.mul(s.av || [0, 0, 0], age));
+      if (!o.ap || v3.len(v3.sub(ta, o.ap)) > 50) o.ap = ta; else o.ap = v3.add(o.ap, v3.mul(v3.sub(ta, o.ap), k));
+      const up = v3.norm(o.ap), fz = s.f, xr = v3.norm(vcross(fz, up));
+      o.as.position.set(o.ap[0] - camPos[0], o.ap[1] - camPos[1], o.ap[2] - camPos[2]);
+      o.as.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...xr), new THREE.Vector3(...up), new THREE.Vector3(-fz[0], -fz[1], -fz[2])));
+      o.a.spd = s.s; o.a.ground = !!s.gr; animAstro(dt, o.B, o.a); o.lg.color.set(s.l ? 0xfff2dc : 0x262420);
+      tagAt = v3.add(o.ap, v3.mul(up, 2.3));
+    } else o.ap = null;
+    // name tag with distance, so you can find each other on a whole planet
+    _nv.set(tagAt[0] - camPos[0], tagAt[1] - camPos[1], tagAt[2] - camPos[2]); const dist = _nv.length(); _nv.project(camera);
+    const on = _nv.z < 1 && Math.abs(_nv.x) < 1.05 && Math.abs(_nv.y) < 1.05;
+    o.tag.style.display = on ? 'block' : 'none';
+    if (on){ o.tag.style.left = ((_nv.x + 1) / 2 * innerWidth) + 'px'; o.tag.style.top = ((1 - _nv.y) / 2 * innerHeight) + 'px'; o.tag.textContent = `${s.n} · ${fmtD(dist)}`; }
+  }
+}
+{ // the panel
+  $('nOpen').onclick = () => { $('nBox').hidden = !$('nBox').hidden; };
+  $('nName').value = NET.name;
+  $('nName').onchange = () => { NET.name = $('nName').value.trim().slice(0, 16); try { localStorage.setItem('mx-name', NET.name); } catch (e) {} };
+  $('nHost').onclick = () => hostRoom();
+  $('nJoin').onclick = () => joinRoom($('nCode').value);
+  $('nLeave').onclick = () => { leave(); $('nLinkRow').hidden = true; nStatus('Offline'); };
+  $('nCopy').onclick = () => { try { navigator.clipboard.writeText($('nLink').value).then(() => nStatus(roomLine() + ' · link copied'), () => $('nLink').select()); } catch (e) { $('nLink').select(); } };
+  $('net').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && e.target.id === 'nCode') joinRoom($('nCode').value); });
+  const r = new URLSearchParams(location.search).get('room'); if (r){ $('nBox').hidden = false; $('nCode').value = r.toUpperCase(); joinRoom(r); }
 }
 
 // ---------------------------------------------------------------- start: workers load the MOLA data
@@ -1406,7 +1560,7 @@ camQ.copy(S.q);
 requestAnimationFrame(frame);
 // opened from the solar-system page (in its frame): offer the way back
 if (window.parent !== window){ const b = $('bSpace'); b.hidden = false; b.onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); window.parent.postMessage({ type: 'mars-exit' }, '*'); }; }
-window.__mx = { S, A, roots, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
+window.__mx = { net: NET, hostRoom, joinRoom, S, A, roots, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
 </script>
 </body>
 </html>
