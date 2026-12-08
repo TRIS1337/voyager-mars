@@ -86,12 +86,13 @@ collection = bpy.data.collections.new('Kestrel parts'); bpy.context.scene.collec
 class Part:
     """Quad surfaces from parametric functions point(u, v) in ship coordinates, a finish (material) per quad."""
     def __init__(self): self.vertices, self.faces, self.materials, self.ids, self.uvs = [], [], [], [], []
-    def surface(self, n, m, point, finish, closed=False, flip=False, tiles=(1, 1)):
+    def surface(self, n, m, point, finish, closed=False, flip=False, tiles=(1, 1), skip=None):
         start = len(self.vertices); width = n if closed else n + 1
         for j in range(m + 1):
             for i in range(width): self.vertices.append(point(i / n, j / m))
         for j in range(m):
             for i in range(n):
+                if skip and skip((i + .5) / n, (j + .5) / m, point((i + .5) / n, (j + .5) / m)): continue   # an opening (gear bays)
                 a = start + j * width + i; b = start + j * width + (i + 1) % width
                 face = [a, b, b + width, a + width]
                 uv = [(i / n, j / m), ((i + 1) / n, j / m), ((i + 1) / n, (j + 1) / m), (i / n, (j + 1) / m)]
@@ -112,6 +113,12 @@ class Part:
         return obj
 
 ENG_X = .82
+# gear bay openings in the belly (ship coordinates, |x|): the same rectangles are cut from the game's hull
+NOSE_BAY = (0, .29, -6.1, -3.9)
+MAIN_WELL = (.16, 1.16, .72, 1.68)
+MAIN_SLOT = (1.16, 2.15, .97, 1.43)
+def in_rect(p, r): return r[0] <= abs(p[0]) <= r[1] and r[2] <= p[2] <= r[3]
+def in_bay(p): return p[1] < .05 and (in_rect(p, MAIN_WELL) or in_rect(p, MAIN_SLOT))
 for side in (-1, 1):
     # ---- blended wing root: thick at the spine, flattening into the unequal wings
     fair = Part()
@@ -126,7 +133,7 @@ for side in (-1, 1):
         if .72 < v < .81 and .17 < u < .38: return accent
         if .82 < v < .85 and .17 < u < .38: return graphite
         return ivory
-    fair.surface(64, 36, wingroot, wingfinish, True, side > 0, (4, 2))
+    fair.surface(64, 36, wingroot, wingfinish, True, side > 0, (4, 2), skip=lambda u, v, p: u > .5 and in_bay(p))   # main gear well and strut slot
     for u0, u1, v0, v1 in ((.085, .225, .21, .53), (.115, .235, .56, .69), (.264, .370, .52, .67)):   # raised access panels
         def panel(u, v, u0=u0, u1=u1, v0=v0, v1=v1):
             margin = .008 * abs(2 * v - 1) ** 5
@@ -215,6 +222,123 @@ def petal_pt(u, v):
     return r * cos(angle), r * sin(angle), z            # about the engine axis; translated below
 petal.surface(5, 8, petal_pt, lambda u, v: blue if u < .20 else (graphite if v < .23 else titanium))
 petal.build('Nozzle petal', origin=(hingeR, 0, hingeZ), extras={'hingeR': hingeR, 'hingeZ': hingeZ, 'count': 18, 'engineX': ENG_X, 'engineY': .06})
+
+# ---- landing gear: tricycle, on wheels. The nose leg retracts aft into a centre bay behind two clamshell doors;
+# the main legs fold inboard under the wing roots, so the wheels lie flat in wells in the belly (classic inward
+# retraction), each well closed by a door hinged near the centre line and a plate carried on the leg.
+# Every leg and its oleo (the sliding piston with fork, axle and wheel) is exported with its origin at the leg's
+# pivot, every door with its origin on its hinge line; the game swings them. extras: kind, side, axis.
+rubber = material('Tyre rubber', '1d1d1f', 0, .88)
+chrome = material('Oleo chrome', 'd8dadd', 1, .12)
+enamel = material('Gear enamel', 'c9c8c2', .25, .42)
+primer = material('Bay primer', '6b7a4c', .1, .62)          # zinc-chromate green inside the wells
+lamp = material('Taxi lamp', 'fff6e0', 0, .2, 4.0)
+
+def add3(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+def mul3(a, k): return (a[0] * k, a[1] * k, a[2] * k)
+def cross(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def basis(axis):
+    a = norm(axis); t = (1, 0, 0) if abs(a[0]) < .9 else (0, 1, 0)
+    u = norm(cross(a, t)); return a, u, cross(a, u)
+def revolve(part, c, axis, prof, mat, n=28):
+    """Surface of revolution: prof = [(distance along axis, radius), ...] about the axis through c."""
+    a, u, v = basis(axis)
+    for (s0, r0), (s1, r1) in zip(prof, prof[1:]):
+        def pt(uu, vv, s0=s0, r0=r0, s1=s1, r1=r1):
+            s = s0 + (s1 - s0) * vv; r = r0 + (r1 - r0) * vv; t = 2 * pi * uu
+            return tuple(c[k] + a[k] * s + r * (cos(t) * u[k] + sin(t) * v[k]) for k in range(3))
+        part.surface(n, 1, pt, mat, True)
+def rod(part, p0, p1, r, mat, n=16):
+    d = sub(p1, p0); L = math.sqrt(sum(x * x for x in d))
+    revolve(part, p0, d, [(0, 0), (0, r), (L, r), (L, 0)], mat, n)
+def box(part, c, ax, mat):
+    """A box from its centre and three half-extent vectors."""
+    for i in range(3):
+        j, k = (i + 1) % 3, (i + 2) % 3
+        for s in (-1, 1):
+            def pt(u, v, i=i, j=j, k=k, s=s): return add3(add3(add3(c, mul3(ax[i], s)), mul3(ax[j], 2 * u - 1)), mul3(ax[k], 2 * v - 1))
+            part.surface(1, 1, pt, mat, flip=s < 0)
+def plate(part, p0, p1, width, thick, side_axis, mat):
+    """A flat link from p0 to p1, 'width' across, 'thick' along side_axis (for torque links and braces)."""
+    d = sub(p1, p0); L = math.sqrt(sum(x * x for x in d)); a = norm(d); s = norm(side_axis); w = norm(cross(a, s))
+    box(part, mul3(add3(p0, p1), .5), (mul3(a, L / 2 + width / 2), mul3(s, thick / 2), mul3(w, width / 2)), mat)
+def wheel(part, c, R, rim, W):
+    """Tyre with two grooves on a dished hub, brake disc and a bolt circle; the axle runs along x."""
+    h = W / 2; ax = (1, 0, 0)
+    revolve(part, c, ax, [(-h * .85, rim), (-h, rim + .03), (-h * 1.04, (rim + R) / 2), (-h * .92, R - .02), (-h * .62, R), (-.035, R),
+                          (-.03, R - .009), (-.018, R - .009), (-.013, R), (.013, R), (.018, R - .009), (.03, R - .009), (.035, R),
+                          (h * .62, R), (h * .92, R - .02), (h * 1.04, (rim + R) / 2), (h, rim + .03), (h * .85, rim)], rubber, 40)
+    for s in (-1, 1):
+        revolve(part, c, ax, [(s * h * .85, rim), (s * h * .8, rim - .012), (s * h * .55, rim * .55), (s * h * .5, rim * .3), (s * h * .62, rim * .22), (s * h * .62, 0)], enamel, 32)
+        for b in range(6):
+            t = 2 * pi * b / 6; p = add3(c, (s * h * .6, rim * .4 * cos(t), rim * .4 * sin(t)))
+            rod(part, p, add3(p, (s * .02, 0, 0)), .012, titanium, 6)
+    revolve(part, c, ax, [(-.02, 0), (-.02, rim * .85), (.02, rim * .85), (.02, 0)], titanium, 32)        # brake disc
+    rod(part, add3(c, (-h - .05, 0, 0)), add3(c, (h + .05, 0, 0)), .026, alloy, 10)                     # axle
+
+def leg(name, pivot, trunnion_axis, upper, piston, fork_y, wheel_y, R, rim, W, fork_x, link_dz, extras, light=False, door=None):
+    """A leg hanging straight down from 'pivot': strut and oleo (two objects, both with the pivot as origin)."""
+    x, y, z = pivot
+    strut = Part()
+    rod(strut, add3(pivot, mul3(trunnion_axis, -.2)), add3(pivot, mul3(trunnion_axis, .2)), .055, alloy)
+    revolve(strut, pivot, (0, -1, 0), [(-.06, 0), (-.06, .07), (0, .095), (upper, .095), (upper + .02, .07), (upper + .02, 0)], enamel, 24)
+    for yy, rr, mm in ((.12, .11, titanium), (upper * .55, .102, accent), (upper - .04, .11, titanium)):
+        revolve(strut, (x, y - yy, z), (0, -1, 0), [(0, 0), (0, rr), (.05, rr), (.05, 0)], mm, 24)
+    # torque link, upper half: from a lug on the strut to the knee
+    knee = (x, y - upper - .1, z + link_dz)
+    plate(strut, (x, y - upper + .03, z + link_dz * .35), knee, .05, .025, (1, 0, 0), graphite)
+    if light:                                                            # taxi light on the front of the nose leg
+        c0 = (x, y - upper * .62, z - .1)
+        revolve(strut, c0, (0, 0, -1), [(0, 0), (0, .055), (.07, .06), (.07, 0)], graphite, 20)
+        revolve(strut, add3(c0, (0, 0, -.071)), (0, 0, -1), [(0, 0), (0, .05), (.002, 0)], lamp, 20)
+    if door:                                                             # a plate carried on the leg, closing the slot when stowed
+        dx, half_z = door
+        box(strut, (x + dx, y - upper * .5, z), ((.012, 0, 0), (0, upper * .5 + .05, 0), (0, 0, half_z)), graphite)
+    oleo = Part()
+    rod(oleo, (x, y - upper + .06, z), (x, fork_y, z), piston, chrome, 20)
+    box(oleo, (x, fork_y - .02, z), ((fork_x + .03, 0, 0), (0, .035, 0), (0, 0, .06)), enamel)          # yoke over the tyre
+    for s in (-1, 1): rod(oleo, (x + s * fork_x, fork_y, z), (x + s * fork_x, wheel_y, z), .028, enamel, 10)
+    plate(oleo, knee, (x, fork_y + .01, z + link_dz * .35), .05, .025, (1, 0, 0), graphite)              # torque link, lower half
+    wheel(oleo, (x, wheel_y, z), R, rim, W)
+    strut.build(name, origin=pivot, extras=extras)
+    oleo.build(name + ' oleo', origin=pivot, extras=dict(extras, kind='oleo'))
+
+# nose leg: pivot inside the nose, 1.65 m to the axle; retracts aft (about x) into the centre bay
+leg('Gear nose', (0, .03, -5.9), (1, 0, 0), .89, .048, -1.26, -1.62, .32, .2, .18, .15, .17,
+    {'kind': 'leg', 'side': 0, 'axis': [1, 0, 0]}, light=True)
+# main legs: pivot in the wing root, 1.29 m to the axle; fold inboard (about z)
+for s in (-1, 1):
+    leg('Gear main %d' % s, (s * 2.0, -.25, 1.2), (0, 0, 1), .58, .068, -1.08, -1.54, .40, .25, .24, .17, -.17,
+        {'kind': 'leg', 'side': s, 'axis': [0, 0, 1]}, door=(s * .19, .25))
+
+def door(name, hinge, x0, x1, y, z0, z1, side, axis):
+    d = Part(); cx = (x0 + x1) / 2; hz = (z1 - z0) / 2; cz = (z0 + z1) / 2
+    box(d, (cx, y, cz), ((abs(x1 - x0) / 2, 0, 0), (0, .014, 0), (0, 0, hz)), graphite)
+    for f in (.3, .7):                                                   # stiffening ribs on the inside face
+        box(d, (x0 + (x1 - x0) * f, y + .03, cz), ((.012, 0, 0), (0, .018, 0), (0, 0, hz - .05)), primer)
+    box(d, (cx, y + .03, cz), ((abs(x1 - x0) / 2 - .04, 0, 0), (0, .016, 0), (0, 0, .012)), primer)
+    for zz in (z0 + .18, z1 - .18):                                      # hinge knuckles
+        rod(d, (hinge[0], hinge[1] + .01, zz - .06), (hinge[0], hinge[1] + .01, zz + .06), .022, alloy, 8)
+    d.build(name, origin=hinge, extras={'kind': 'door', 'side': side, 'axis': axis})
+
+# nose: two clamshells hinged on the bay's outer edges; mains: one door each, hinged near the centre line
+for s in (-1, 1):
+    door('Door nose %d' % s, (s * .31, -.30, -5.0), s * .31, 0, -.30, -6.2, -3.8, s, [0, 0, 1])
+    door('Door main %d' % s, (s * .14, -.455, 1.2), s * .14, s * 1.22, -.455, .62, 1.78, s, [0, 0, 1])
+
+def well(name, x0, x1, y0, y1, z0, z1, sides):
+    """An open-bottomed box lined in primer, seen through the open doors (x0..x1 for the +x side, mirrored)."""
+    w = Part()
+    for s in sides:
+        xa, xb = (x0, x1) if s > 0 else (-x1, -x0)
+        c = ((xa + xb) / 2, (y0 + y1) / 2, (z0 + z1) / 2); hx, hy, hz = (xb - xa) / 2, (y1 - y0) / 2, (z1 - z0) / 2
+        faces = [((c[0], y1, c[2]), (hx, 0, 0), (0, 0, hz)), ((xa, c[1], c[2]), (0, hy, 0), (0, 0, hz)), ((xb, c[1], c[2]), (0, hy, 0), (0, 0, hz)),
+                 ((c[0], c[1], z0), (hx, 0, 0), (0, hy, 0)), ((c[0], c[1], z1), (hx, 0, 0), (0, hy, 0))]
+        for p, a, b in faces: w.surface(1, 1, lambda u, v, p=p, a=a, b=b: add3(add3(p, mul3(a, 2 * u - 1)), mul3(b, 2 * v - 1)), primer)
+    w.build(name)
+well('Well nose', -.29, .29, -.30, .40, -6.15, -3.85, (1,))
+well('Well main', .16, 1.16, -.46, -.06, .72, 1.68, (-1, 1))
+well('Well slot', 1.16, 2.15, -.30, -.06, .97, 1.43, (-1, 1))
 
 bpy.ops.object.select_all(action='DESELECT')
 for o in collection.objects: o.select_set(True)
