@@ -325,9 +325,13 @@ void main(){ vec3 p = position, nn = normal;
 ${ATMO}
 uniform sampler2D tWin; uniform vec4 uWin; uniform float uWinOn; uniform sampler2D tSite; uniform vec4 uSite; uniform float uSiteOn;
 // a finer colour window (u0, v0 = its south-west corner in map coordinates, du, dv), faded in from its edges
-vec3 winCol(vec3 c, sampler2D t, vec4 w, float on, vec2 uv, float edge){
+// k < 1 tones down the fine brightness detail against an 8x coarser look at the same map: the Viking photos carry the
+// shading of their own sun on slopes, which up close would fight our real lighting of the real relief.
+vec3 winCol(vec3 c, sampler2D t, vec4 w, float on, vec2 uv, float edge, float k){
   vec2 l = vec2(fract(uv.x - w.x)/w.z, (uv.y - w.y)/w.w); float e = min(min(l.x, 1.0 - l.x), min(l.y, 1.0 - l.y));
-  vec3 s = texture2D(t, clamp(l, 0.0, 1.0)).rgb; return mix(c, s, on*smoothstep(0.0, edge, e)); }
+  vec2 lc = clamp(l, 0.0, 1.0); vec3 s = texture2D(t, lc).rgb, sl = texture2D(t, lc, 3.0).rgb;
+  float r = clamp(dot(s, vec3(0.3, 0.55, 0.15))/max(dot(sl, vec3(0.3, 0.55, 0.15)), 1e-4), 0.25, 4.0);
+  s *= pow(r, k - 1.0); return mix(c, s, on*smoothstep(0.0, edge, e)); }
 uniform sampler2D tCol; uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLampOn; uniform float uLampK; varying vec3 vN; varying vec3 vDir; varying vec3 vRel;
 uniform sampler2D tSh0; uniform sampler2D tSh1; uniform vec2 uShOn; uniform vec2 uTx; uniform vec2 uBias; varying vec4 vS0; varying vec4 vS1; varying vec2 vSand;
 // sun shadows from two cascades: a sharp one round you, a wide one for cliffs and canyon walls
@@ -356,7 +360,8 @@ void main(){
   vec3 dd = normalize(vDir); float lat = asin(clamp(dd.y, -1.0, 1.0)), lon = atan(-dd.z, dd.x);
   vec2 uv = vec2(fract((lon + PI)/(2.0*PI)), 0.5 + lat/PI);    // the map's left edge is 180°W
   vec3 tx = texture2D(tCol, uv).rgb;
-  tx = winCol(tx, tWin, uWin, uWinOn, uv, 0.06); tx = winCol(tx, tSite, uSite, uSiteOn, uv, 0.08);
+  float kSh = mix(0.4, 1.0, smoothstep(8000.0, 60000.0, length(vRel)));   // photo shading: softened below ~30 km, full from orbit
+  tx = winCol(tx, tWin, uWin, uWinOn, uv, 0.06, kSh); tx = winCol(tx, tSite, uSite, uSiteOn, uv, 0.08, kSh);
   // The map's colours come out far too saturated in linear light. Take brightness (and a hint of hue) from it,
   // and paint with measured Martian albedos: bright butterscotch dust (~0.3) and dark basaltic sand (~0.12).
   float tl = clamp(dot(tx, vec3(0.3, 0.55, 0.15))/0.17, 0.3, 1.5);
@@ -2912,6 +2917,7 @@ SP.update = dtd => {
   for (const id of ['mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']) H[id] = helioEcl(SP.EL[id], T);
   const emb = helioEcl(SP.EL.earth, T), m = moonGeoEcl(dtd);
   H.earth = emb.map((v, i) => v - m[i] / 82.3); H.moon = H.earth.map((v, i) => v + m[i]);
+  if (SP.CRAFTS) for (const id of SP.CRAFTS) H[id] = SP.craftH(id, dtd);
   SP.oid = BODY.id === 'transit' ? SP.warp.from : BODY.id; SP.obs = H[SP.oid];
   if (BODY.id !== 'mars'){ const r = Math.hypot(...SP.obs); SP.sun = toScene(eclToEq(SP.obs.map(v => -v / r))); }
 };
@@ -3029,6 +3035,7 @@ function spGlobes(dt){
       const s = g.shell.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K; }
     if (g.ring){ g.mesh.updateMatrixWorld(); const s = g.ring.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K; }
   }
+  if (SP.crafts) SP.crafts();
   spStreaks(dt);
 }
 
@@ -3094,12 +3101,15 @@ function spFrame(dt, sd, up){
   let lit = 1; if (!inWarp){ const b = v3.dot(S.pos, sd), c = v3.dot(S.pos, S.pos) - R * R; if (b < 0 && b * b > c) lit = 0; }    // in the world's shadow
   sunLight.position.set(sd[0] * 1000, sd[1] * 1000, sd[2] * 1000); sunLight.target.position.set(0, 0, 0); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
   sunLight.intensity = 22 * 0.11 * Math.PI * flux * lit * (inWarp ? 0.4 : 1); sunLight.color.setRGB(1, 0.98, 0.95);
-  hemi.intensity = inWarp ? 0.25 : 0.1; hemi.position.set(up[0], up[1], up[2]); setEnvUp(up, inWarp ? 0.35 : 0.2);   // a little fill: the lit planet, starlight
+  // a little fill (the lit planet, starlight), which fades with the sunlight far out, so the ship keeps real contrast
+  const fill = inWarp ? 1 : Math.min(1, flux);
+  hemi.intensity = inWarp ? 0.25 : 0.1 * fill; hemi.position.set(up[0], up[1], up[2]); setEnvUp(up, inWarp ? 0.35 : 0.2 * fill);
   const target = 1.12 * Math.pow(r / 1.524, 1.6) * (lit ? 1 : 3) * (inWarp ? 1.6 : 1), ex = renderer.toneMappingExposure;
   renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.6 : 2));
   starMat.opacity = inWarp ? 0.15 : 1; SKY.fade = inWarp ? 0 : 1;
   if (SP.sunGrp.visible){ const D = 1.5e9, ang = Math.max(0.00465 / r, 0.0016);
-    SP.sunGrp.position.set(sd[0] * D, sd[1] * D, sd[2] * D); SP.sunDisc.scale.setScalar(2 * D * ang * 1.25); SP.sunHalo.scale.setScalar(2 * D * Math.max(0.00465 / r, 0.004) * 16); }
+    SP.sunGrp.position.set(sd[0] * D, sd[1] * D, sd[2] * D); SP.sunDisc.scale.setScalar(2 * D * ang * 1.25); SP.sunHalo.scale.setScalar(2 * D * Math.max(0.00465 / r, 0.004) * 16);
+    SP.sunHalo.material.opacity = Math.min(1, 40 / renderer.toneMappingExposure); }   // far out the eye opens up: keep the glare a star's
   skyLabels(SKY.fade); spGlobes(dt);
   renderer.render(scene, camera); bloom(); spMapRender(dt);
   if ((hudT += dt) > 0.1){ hudT = 0; hud(); }
@@ -3164,7 +3174,9 @@ function spArrive(to, site){
   S.pos = v3.mul(dir, R * b.k); S.vel = [0, 0, 0]; S.w.set(0, 0, 0); S.landed = false; S.crashed = 0; S.assist = true; S.roll = false; S.agl = R * (b.k - 1);
   const aim = v3.mul(side, -R * 0.45);
   S.q.copy(quatLook(v3.norm(v3.sub(aim, S.pos)), north)); camQ.copy(S.q);
-  banner(b.name.toUpperCase(), `${fmtD(R * (b.k - 1))} up · flight assist holds you here · M: map`, 3.6);
+  if (b.craft){ const dE = Math.hypot(...SP.H[to].map((v, i) => v - SP.H.earth[i]));
+    banner(b.name.toUpperCase(), `${Math.hypot(...SP.H[to]).toFixed(1)} AU from the Sun · its radio signal takes ${lightT(dE)} to reach Earth · M: map`, 4.5); }
+  else banner(b.name.toUpperCase(), `${fmtD(R * (b.k - 1))} up · flight assist holds you here · M: map`, 3.6);
 }
 
 // ---- HUD away from Mars and during a warp
@@ -3180,7 +3192,7 @@ function spHud(){
     return;
   }
   const b = SP.BODIES[BODY.id], alt = v3.len(S.pos) - R, r = Math.hypot(...SP.obs), toE = BODY.id === 'earth' ? null : Math.hypot(...SP.H.earth.map((v, i) => v - SP.obs[i]));
-  $('place').textContent = W.phase !== 'off' ? `Warp to ${SP.BODIES[W.to].name} · ${W.phase === 'climb' ? 'climbing out' : W.phase === 'align' ? 'turning to the target' : W.phase === 'charge' ? 'charging' : 'arriving'}` : `${b.name} · orbit`;
+  $('place').textContent = W.phase !== 'off' ? `Warp to ${SP.BODIES[W.to].name} · ${W.phase === 'climb' ? 'climbing out' : W.phase === 'align' ? 'turning to the target' : W.phase === 'charge' ? 'charging' : 'arriving'}` : `${b.name} · ${b.craft ? 'alongside' : 'orbit'}`;
   $('alt').innerHTML = fmtD(alt) + ' <span class="k" style="font-size:14px">altitude</span>';
   row([['speed', fmtD(v3.len(S.vel)).replace(' m', ' m/s').replace(' km', ' km/s')], ['gravity', (MU / (v3.len(S.pos) ** 2)).toFixed(2) + ' m/s²'],
     ['from the Sun', r.toFixed(3) + ' AU'], ['sunlight', `${(100 / (r * r)).toFixed(0)} % of Earth’s`],
@@ -3236,13 +3248,17 @@ function spMapPositions(){
   for (const id of SP.ORDER) if (id !== 'moon') P[id] = mapPos(H[id]);
   const m = H.moon.map((v, i) => v - H.earth[i]), ml = Math.hypot(...m);           // the Moon: drawn just off Earth, in its true direction
   P.moon = P.earth.clone().add(new THREE.Vector3(m[0] / ml, m[2] / ml, -m[1] / ml).multiplyScalar(1.4));
+  for (const id of SP.CRAFTS || []) P[id] = mapPos(H[id]);
   return P;
 }
 function spMapRender(dt){
   const el = $('sysMap'); if (!el || !SP.H.earth) return;
   const rc = el.getBoundingClientRect(); if (rc.width < 10) return;
   const P = spMapPositions(), W = SP.warp;
-  for (const id of SP.ORDER) MAP.objs[id].position.copy(P[id]);
+  const ALL = SP.ALL || SP.ORDER;
+  for (const id of ALL) MAP.objs[id].position.copy(P[id]);
+  for (const id of SP.CRAFTS || []){ const c = SP.CRAFT[id], g = c.trail.geometry, a = g.attributes.position;   // heading line ends at the probe
+    a.setXYZ(1, P[id].x, P[id].y, P[id].z); a.needsUpdate = true; }
   // where you are: at a world, or on the way between two
   const here = BODY.id === 'transit' ? P[W.from].clone().lerp(P[W.to], easeS(W.t / W.dur)) : P[BODY.id].clone();
   MAP.you.position.copy(here); MAP.you.quaternion.copy(MAP.cam.quaternion); MAP.you.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 260));
@@ -3263,7 +3279,7 @@ function spMapRender(dt){
   renderer.autoClear = ac; renderer.setScissorTest(false); renderer.setViewport(0, 0, sz.x, sz.y);
   // names, clickable
   const v = new THREE.Vector3();
-  for (const id of SP.ORDER){ const t = MAP.tags[id]; v.copy(P[id]).project(MAP.cam);
+  for (const id of ALL){ const t = MAP.tags[id]; v.copy(P[id]).project(MAP.cam);
     const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
     t.style.display = on ? '' : 'none'; if (!on) continue;
     t.style.left = ((v.x + 1) / 2 * rc.width) + 'px'; t.style.top = ((1 - v.y) / 2 * rc.height) + 'px';
@@ -3272,14 +3288,14 @@ function spMapRender(dt){
 }
 function spList(){
   const here = BODY.id === 'transit' ? SP.warp.to : BODY.id, o = SP.H[here];
-  $('spList').innerHTML = SP.ORDER.map((id, i) => { const b = SP.BODIES[id], h = SP.H[id], d = Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2]);
-    return `<button data-id="${id}" class="${id === MAP.sel ? 'sel' : ''} ${id === here ? 'here' : ''}"><span><b>${i + 1}</b> ${b.name}</span><span>${id === here ? 'you are here' : d < 0.01 ? Math.round(d * AU / 1000).toLocaleString('en') + ' km' : d.toFixed(2) + ' AU'}</span></button>`; }).join('');
+  $('spList').innerHTML = (SP.ALL || SP.ORDER).map((id, i) => { const b = SP.BODIES[id], h = SP.H[id], d = Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2]);
+    return `<button data-id="${id}" class="${id === MAP.sel ? 'sel' : ''} ${id === here ? 'here' : ''}"><span><b>${i < 9 ? i + 1 : '·'}</b> ${b.name}</span><span>${id === here ? 'you are here' : d < 0.01 ? Math.round(d * AU / 1000).toLocaleString('en') + ' km' : d.toFixed(2) + ' AU'}</span></button>`; }).join('');
   for (const bt of $('spList').querySelectorAll('button')){ bt.onclick = () => spSelect(bt.dataset.id); bt.ondblclick = () => { spSelect(bt.dataset.id); spWarpSel(); }; }
   const s = MAP.sel && SP.BODIES[MAP.sel];
-  $('spInfo').innerHTML = s ? `<b>${s.name}</b> · ${(s.R / 1000).toLocaleString('en', { maximumFractionDigits: 0 })} km radius<br>${s.note}<br><span style="color:var(--dim)">${MAP.sel === 'mars' ? 'You can land here.' : 'Orbit only for now (no surface data yet).'}</span>` : 'Pick a world: click it, or press 1-9.';
+  $('spInfo').innerHTML = s ? `<b>${s.name}</b> · ${s.craft ? `spacecraft · ${Math.hypot(...SP.H[MAP.sel]).toFixed(1)} AU from the Sun` : (s.R / 1000).toLocaleString('en', { maximumFractionDigits: 0 }) + ' km radius'}<br>${s.note}<br><span style="color:var(--dim)">${MAP.sel === 'mars' ? 'You can land here.' : s.craft ? `Fly alongside it. ${lightT(Math.hypot(...SP.H[MAP.sel].map((v, i) => v - SP.H.earth[i])))} from Earth at light speed.` : 'Orbit only for now (no surface data yet).'}</span>` : 'Pick a world: click it, or press 1-9.';
   $('spGo').textContent = s ? (MAP.sel === here ? 'You are here' : `Warp to ${s.name}  ⏎`) : 'Warp';
 }
-function spSelect(id){ MAP.sel = id; spList(); }
+function spSelect(id){ MAP.sel = id; if (SP.BODIES[id] && SP.BODIES[id].craft) MAP.dist = Math.max(MAP.dist, 300); spList(); }   // the probes are far out: zoom out
 function spWarpSel(){ if (MAP.sel) spWarp(MAP.sel); }
 function spMap(open){
   MAP.big = !!open; $('sysMap').classList.toggle('big', MAP.big); $('sysPanel').hidden = !MAP.big; document.body.classList.toggle('mapOpen', MAP.big);
@@ -3291,6 +3307,100 @@ function spMap(open){
   sm.addEventListener('pointerup', () => { MAP.drag = null; });
   sm.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); if (MAP.big) MAP.dist = Math.max(14, Math.min(320, MAP.dist * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: false });
   $('spGo').onclick = () => spWarpSel(); $('spClose').onclick = () => spMap(false); }
+// ---- the probes, the same as on the Voyager page: Voyager 1 and 2, New Horizons, Pioneer 10 and 11, coasting out on
+// their known headings (RA/Dec of the outbound direction) at their known speeds. Voyager 1 is anchored so it is exactly
+// one light-day from Earth on 18 Nov 2026 (NASA milestone); the others are good to about 1 AU. You can warp to each and
+// fly alongside; the models are at true size (Voyager's dish is 3.7 m across) with the dish facing Earth.
+{ const eqToEcl = v => [v[0], v[1] * Math.cos(OBL) + v[2] * Math.sin(OBL), -v[1] * Math.sin(OBL) + v[2] * Math.cos(OBL)];
+  const radecU = (ra, dec) => [Math.cos(dec * D2R) * Math.cos(ra * D2R), Math.cos(dec * D2R) * Math.sin(ra * D2R), Math.sin(dec * D2R)];
+  const year = dtd => 2000.0014 + dtd / 365.25, LD = 86400 * 299792458 / AU;
+  const DEFS = {
+    v1: { name: 'Voyager 1', ra: 258.21, dec: 12.06, v: 3.576, col: 0xf0cf7f, model: 'voyager',
+      note: 'The farthest human-made object, launched 5 Sep 1977; in interstellar space since 2012. Science data stopped arriving after 14 Nov 2026; NASA still hears its carrier signal.' },
+    v2: { name: 'Voyager 2', ra: 302.6, dec: -60.2, v: 3.236, r0: 119.0, y0: 2018.846, col: 0x9cc8ff, model: 'voyager',
+      note: 'The only spacecraft to visit Uranus and Neptune; in interstellar space since 5 Nov 2018. Position good to ~1 AU.' },
+    nh: { name: 'New Horizons', ra: 285.6, dec: -20.8, v: 2.90, r0: 50.0, y0: 2021.29, col: 0xb8d6ff, model: 'nh',
+      note: 'Flew past Pluto (14 Jul 2015) and Arrokoth (1 Jan 2019), now in the Kuiper Belt. Position good to ~1 AU.' },
+    p10: { name: 'Pioneer 10', ra: 78.6, dec: 26.0, v: 2.54, r0: 80.2, y0: 2003.06, col: 0xaab4c2, model: 'pioneer',
+      note: 'First across the asteroid belt and first to Jupiter (1973). Silent since 2003, coasting toward Taurus. ~1 AU.' },
+    p11: { name: 'Pioneer 11', ra: 282.6, dec: -8.6, v: 2.34, r0: 44.7, y0: 1995.75, col: 0xaab4c2, model: 'pioneer',
+      note: 'First to Saturn (1979). Silent since 1995. Position good to ~1 AU.' },
+  };
+  for (const [id, c] of Object.entries(DEFS)){
+    c.dir = eqToEcl(radecU(c.ra, c.dec));
+    if (id === 'v1'){                                   // 1 light-day from Earth at 2026-11-18 10:16 UTC
+      const dA = Date.UTC(2026, 10, 18, 10, 16) / 86400000 + 2440587.5 - 2451545, E = helioEcl(SP.EL.earth, dA / 36525);
+      const dE = v3.dot(c.dir, E); c.r0 = dE + Math.sqrt(dE * dE - v3.dot(E, E) + LD * LD); c.y0 = year(dA); }
+    SP.BODIES[id] = { name: c.name, craft: true, R: 4, GM: 0, k: 11, col: c.col, sz: 0.45, note: c.note };
+  }
+  SP.CRAFT = DEFS; SP.CRAFTS = Object.keys(DEFS); SP.ALL = SP.ORDER.concat(SP.CRAFTS);
+  SP.craftH = (id, dtd) => { const c = DEFS[id], r = c.r0 + c.v * (year(dtd) - c.y0); return c.dir.map(v => v * r); };
+  // models (metres), built like the Voyager page's
+  const MT2 = { white: new THREE.MeshStandardMaterial({ color: 0xeeeae2, roughness: 0.55, side: THREE.DoubleSide }), dark: new THREE.MeshStandardMaterial({ color: 0x2c2d31, roughness: 0.7, metalness: 0.25 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0xb9bbbf, roughness: 0.35, metalness: 0.85 }), gold: new THREE.MeshStandardMaterial({ color: 0xd9ad48, roughness: 0.28, metalness: 1 }),
+    black: new THREE.MeshStandardMaterial({ color: 0x151618, roughness: 0.9 }), foil: new THREE.MeshStandardMaterial({ color: 0xc9a23a, roughness: 0.4, metalness: 0.9 }) };
+  const UPV = new THREE.Vector3(0, 1, 0), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const rod = (a, b, r, mat, seg = 8) => { const A = V3(...a), B = V3(...b), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), seg), mat);
+    m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UPV, B.clone().sub(A).normalize()); return m; };
+  const dish = (Rd, f, y, mat = MT2.white) => { const pr = []; for (let i = 0; i <= 24; i++){ const r = Rd * i / 24; pr.push(new THREE.Vector2(r, r * r / (4 * f))); }
+    const m = new THREE.Mesh(new THREE.LatheGeometry(pr, 64), mat); m.position.y = y; return m; };
+  const rtg = (len = 0.5, r = 0.2) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), MT2.black));
+    for (let k = 0; k < 3; k++){ const f = new THREE.Mesh(new THREE.BoxGeometry(r * 3.1, len * 0.95, 0.025), MT2.black); f.rotation.y = k * Math.PI / 3; g.add(f); } return g; };
+  const along = (o, a, b, t) => { const A = V3(...a), B = V3(...b); o.position.copy(A.clone().lerp(B, t)); o.quaternion.setFromUnitVectors(UPV, B.clone().sub(A).normalize()); return o; };
+  const MODELS = {
+    voyager(){ const g = new THREE.Group(), TAU = Math.PI * 2;
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.47, 10), MT2.dark));                 // the ten-sided bus
+      const f = 1.27, dy = 0.3; g.add(dish(1.83, f, dy));                                                   // 3.66 m high-gain antenna
+      const sub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.1, 0.12, 24), MT2.white); sub.position.y = dy + f - 0.1; g.add(sub);
+      for (let k = 0; k < 3; k++){ const a = k * TAU / 3 + 0.5, r = 1.5; g.add(rod([r * Math.cos(a), dy + r * r / (4 * f), r * Math.sin(a)], [0, dy + f - 0.1, 0], 0.016, MT2.metal)); }
+      const A = [-0.86, -0.12, 0], B = [-3.35, -0.6, 0]; g.add(rod(A, B, 0.03, MT2.metal)); for (let k = 0; k < 3; k++) g.add(along(rtg(), A, B, 0.38 + k * 0.22));   // RTG boom
+      g.add(rod([0.86, -0.08, 0], [3.05, -0.08, 0], 0.035, MT2.metal));                                     // science boom
+      const lecp = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 16), MT2.metal); lecp.position.set(1.55, -0.08, 0.12); lecp.rotation.x = Math.PI / 2; g.add(lecp);
+      const crs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.28), MT2.dark); crs.position.set(2.2, 0.05, 0); g.add(crs);
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.42), MT2.dark); plat.position.set(3.25, -0.1, 0); g.add(plat);   // scan platform
+      const iris = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.55, 24), MT2.metal); iris.position.set(3.3, -0.1, 0.42); iris.rotation.x = Math.PI / 2; g.add(iris);
+      const na = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.95, 16), MT2.white); na.position.set(3.55, 0.15, 0.25); na.rotation.x = Math.PI / 2; g.add(na);
+      const wa = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 16), MT2.white); wa.position.set(3.55, -0.15, 0.25); wa.rotation.x = Math.PI / 2; g.add(wa);
+      const M0 = [0.25, -0.15, -0.82], M1 = [1.6, -0.9, -12.8]; g.add(rod(M0, M1, 0.035, MT2.metal, 6));     // 13 m magnetometer boom
+      for (const t of [0.5, 1]){ const s = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.22, 10), MT2.white); g.add(along(s, M0, M1, t)); }
+      g.add(rod([-0.4, -0.2, 0.75], [-6.2, -3.5, 6.7], 0.008, MT2.metal, 4)); g.add(rod([0.4, -0.2, 0.75], [6.2, -3.5, 6.7], 0.008, MT2.metal, 4));   // 10 m radio antennas
+      const rec = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.012, 40), MT2.gold); rec.rotation.x = Math.PI / 2; rec.position.set(0, 0, 0.85); g.add(rec);   // the Golden Record
+      return g; },
+    pioneer(){ const g = new THREE.Group(); g.add(dish(1.37, 0.9, 0.1));
+      const bus = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.36, 6), MT2.foil); bus.position.y = -0.15; g.add(bus);
+      for (const a of [0, 2.3]){ const A = [0, -0.15, 0], B = [3 * Math.cos(a), -0.25, 3 * Math.sin(a)]; g.add(rod(A, B, 0.025, MT2.metal)); for (const t of [0.75, 0.95]) g.add(along(rtg(0.4, 0.18), A, B, t)); }
+      g.add(rod([0, -0.15, 0], [6.6 * Math.cos(4.2), -0.2, 6.6 * Math.sin(4.2)], 0.012, MT2.metal, 4)); return g; },
+    nh(){ const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.7, 3), MT2.foil));
+      g.add(dish(1.05, 0.75, 0.35)); const r = rtg(1.1, 0.22); r.rotation.z = Math.PI / 2; r.position.set(-1.65, 0, 0); g.add(r); return g; },
+  };
+  SP.craftObj = {};
+  const _cq = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  SP.crafts = () => {                                  // in the world when within 300 km, dish toward Earth
+    const H = SP.H, oid = SP.oid, inWarp = BODY.id === 'transit';
+    for (const id of SP.CRAFTS){
+      let o = SP.craftObj[id]; const rel = toScene(eclToEq(H[id].map((v, i) => v - H[oid][i]))).map(v => v * AU);
+      const off = [rel[0] - camPos[0], rel[1] - camPos[1], rel[2] - camPos[2]], d = Math.hypot(...off);
+      if (inWarp || d > 3e5){ if (o) o.visible = false; continue; }
+      if (!o){ o = SP.craftObj[id] = MODELS[DEFS[id].model](); SP.group.add(o); }
+      o.visible = true; o.position.set(off[0], off[1], off[2]);
+      const e = toScene(eclToEq(H.earth.map((v, i) => v - H[id][i]))); _cq.set(e[0], e[1], e[2]).normalize(); o.quaternion.setFromUnitVectors(_up, _cq);
+    }
+  };
+  // on the map: a marker, a faint line back along the heading, and the one-light-day sphere
+  const sc = MAP.scene;
+  for (const id of SP.CRAFTS){
+    const c = DEFS[id], m = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: c.col, toneMapped: false })); sc.add(m); MAP.objs[id] = m;
+    const tr = new THREE.Line(new THREE.BufferGeometry().setFromPoints([mapPos(c.dir.map(v => v * 5)), mapPos(c.dir.map(v => v * 60))]), new THREE.LineBasicMaterial({ color: c.col, transparent: true, opacity: 0.35, toneMapped: false }));
+    sc.add(tr); c.trail = tr;
+    const t = document.createElement('button'); t.textContent = c.name; t.className = 'craft'; t.onpointerdown = e => e.stopPropagation();
+    t.onclick = e => { e.stopPropagation(); if (!MAP.big) spMap(true); spSelect(id); }; t.ondblclick = e => { e.stopPropagation(); spSelect(id); spWarpSel(); };
+    $('smTags').appendChild(t); MAP.tags[id] = t;
+  }
+  { const r = 10 * Math.sqrt(LD), g = new THREE.Group();
+    for (const [rx, ry] of [[Math.PI / 2, 0], [0, 0], [0, Math.PI / 2]]){ const pts = []; for (let k = 0; k <= 128; k++){ const a = k / 128 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)); }
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0x7ff0c8, dashSize: 2, gapSize: 2, transparent: true, opacity: 0.35, toneMapped: false })); l.computeLineDistances(); l.rotation.set(rx, ry, 0); g.add(l); }
+    sc.add(g); SP.ldSphere = g; }
+}
 SP.ready = true; SP.update(MT ? MT.dt : 0);
 window.__mx = { SP, spWarp, spMap, setBody, BODY: () => BODY, AP, apToggle, apEngage, apRel, SKY,starGroup, net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
 </script>

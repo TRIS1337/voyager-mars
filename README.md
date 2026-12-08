@@ -15,6 +15,8 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   window of 64 px/deg tiles that follows you, and the 256 px/deg crop when you are near a landing site. It was graded to
   the old map's overall colours (gain and offset per channel), so the planet keeps its look and gains detail. The old
   invented 1.8 km dark patches are gone; dark ground now comes only from the real map, and rock shows on steep slopes.
+  Close up, the map's baked-in shadows (it was photographed in sunlight) are softened so they don't fight the real-time
+  lighting of the 3D terrain.
   Olympus Mons is ~600 km wide and 21+ km high, and Valles Marineris is ~4,000 km long and up to 7+ km deep, both from the data.
 - **Far render distance.** Rendering is camera-relative (floating origin, Float64 world positions) with a logarithmic depth buffer.
   Chunks are hidden by horizon culling and frustum culling, and a chunk's parent stays drawn until all four children are ready.
@@ -103,6 +105,9 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - In space the lighting follows the real distance from the Sun (dim at Saturn, harsh at Mercury), and sunlight is
     cut off when you fly into a planet's shadow.
   - A small 3D minimap of the Solar System sits bottom left and shows where you are; M opens the big one.
+  - Voyager 1 and 2, New Horizons and Pioneer 10 and 11 are on the map too, with their heading lines and the
+    one-light-day sphere around Earth. Warp to one and you drop out alongside it (its model, dish toward Earth); the
+    HUD shows how far it is from the Sun and how long its radio signal takes to reach Earth (Voyager 1: ~24 h).
 - **Ground up close (scanned assets).** Within ~150 m, rocks and boulders are 3D scans (Poly Haven, CC0) instanced by
   the thousand, dusted on top with Mars dust, half sunk into the ground, and casting shadows. Within ~170 m, the ground
   carries scanned gravelly sand and rocky soil textures (Poly Haven, CC0), projected tri-planar so cliffs don't

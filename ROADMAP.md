@@ -110,7 +110,10 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       loads tiles on demand (LRU of 48). Colour: a 45° window of tiles follows the camera, plus the site crop.
       Removed the invented 1.8 km dark noise patches. Tested: rover-site heights match the data, no console errors,
       7-9 ms per frame (8.3 median / 10.3 p90 at 300 m over Gale, 1600×900).
-      Ideas: lossless WebP for t64 (~30% smaller); soften Viking's baked-in shading close up; 256 px/deg everywhere
+      Viking's baked-in shading is now softened below ~8 km (local brightness pulled 60% toward its blurred mean,
+      fading out by 60 km) so it doesn't double the real-time terrain lighting. 10.2 ms median / 13.4 p90 at
+      4 km over Valles Marineris, 1280×720.
+      Ideas: lossless WebP for t64 (~30% smaller); 256 px/deg everywhere
       HRSC has real data (would need ~2 GB, too big for Pages).
 
 ## Next (phase B: the whole solar system is flyable)
@@ -128,10 +131,16 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       out on the sunlit side. Light streaks, FOV kick, flash. Mars → Earth tested (7.3 s jump), Mars → Moon 15.5 s
       door to door including the climb.
 - [x] B3 (8 Dec 2026) Solar System map (M): 3D orbits, drag/zoom, click or 1-9 to pick, info panel (radius, a short note), Enter to warp; minimap bottom left; HUD shows the target and distance while away.
-      Still to do: Voyager 1 and the probes as targets, real sub-light cruising between warps.
+      Still to do: real sub-light cruising between warps.
 - [x] B5 Atmosphere rims (shell shader) on the bodies that have air; far bodies stay dots sized by magnitude.
 - [ ] B6 Merge the two pages: the Voyager 1 view becomes a mode of the explorer (its probes, light-day sphere and
       time controls on the big map), so there is one app. For now the explorer links back to the Voyager page.
+  - [x] B6a (8 Dec 2026) Voyager 1, Voyager 2, New Horizons, Pioneer 10 and 11 are on the explorer's map as warp
+        targets (same asymptote model as the Voyager page; Voyager 1 anchored at one light-day from Earth on
+        18 Nov 2026), with heading lines and the one-light-day sphere. Within 300 km the probe's model is drawn, dish
+        toward Earth; the HUD and banner give the distance from the Sun and the radio light time. Tested: Mars →
+        Voyager 1 warp, distances match the Voyager page (172.58 AU from the Sun, 173.39 AU / 24.0 h from Earth).
+  - [ ] B6b Time controls on the big map; the front page opens the explorer (the old view kept as a mode).
 - [ ] B4 Generic planet module: any body with a heightmap gets the same quadtree (Mars code becomes "Body").
 
 ## Later (phase C: Earth and the Moon)
