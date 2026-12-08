@@ -1,9 +1,9 @@
 // Terrain worker for the Mars explorer.
 // Builds one quadtree chunk of the planet at a time: a (N+1)x(N+1) grid on a cube-sphere face, with
 // elevation from NASA MOLA (16 px/deg everywhere, 128 px/deg at the six landing sites) and, below the
-// resolution of the data, seeded procedural detail (rolling relief, craters, ripples). The detail is a pure
-// function of the 3D position on Mars, so the same place always gets exactly the same rocks and craters
-// and nothing has to be stored.
+// resolution of the data, seeded procedural detail (gentle rolling relief, sand ripples). No craters are invented:
+// the ones you see are the real ones in the data. The detail is a pure function of the 3D position on Mars, so the
+// same place always gets exactly the same rocks and nothing has to be stored.
 'use strict';
 const R = 3396000;               // Mars mean radius used by MOLA (m)
 const N = 32;                    // grid cells per chunk side
@@ -96,28 +96,7 @@ function detail(px, py, pz, s, res){
   }
   return h;
 }
-// craters: one candidate per 3D cell at five sizes; bowl, raised rim, fading ejecta
-function craters(px, py, pz, s, res){
-  let h = 0, C = 16000;
-  for (let j = 0; j < 5; j++, C *= 0.125){
-    if (C * 0.4 < 2 * s) break;
-    const gx = Math.floor(px / C - 0.5), gy = Math.floor(py / C - 0.5), gz = Math.floor(pz / C - 0.5), pr = 0.42 + 0.1 * j;
-    for (let dz = 0; dz <= 1; dz++) for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++){
-      const cx = gx + dx, cy = gy + dy, cz = gz + dz, hh = hsh(cx, cy, cz, j + 101);
-      if ((hh & 1023) > pr * 1024 * 0.75) continue;
-      const r3 = h01(cx, cy, cz, j + 201), D = C * (0.05 + 0.35 * r3 * r3 * r3);
-      const wl = Math.min(1, Math.max(0, (D - 2 * s) / (2 * s))) * Math.min(1, Math.max(0, (10 * res - D) / (5 * res)));
-      if (wl <= 0) continue;
-      // centre: a random point in the cell, pushed onto the sphere
-      let ex = (cx + 0.1 + 0.8 * h01(cx, cy, cz, j + 301)) * C, ey = (cy + 0.1 + 0.8 * h01(cx, cy, cz, j + 401)) * C, ez = (cz + 0.1 + 0.8 * h01(cx, cy, cz, j + 501)) * C;
-      const el = Math.hypot(ex, ey, ez); ex *= R / el; ey *= R / el; ez *= R / el;
-      const r = Math.hypot(px - ex, py - ey, pz - ez) / (0.5 * D); if (r >= 2.5) continue;
-      const g2 = (0.25 + 0.75 * h01(cx, cy, cz, j + 601)) * D * wl;
-      h += r < 1 ? g2 * (0.24 * r * r - 0.2) : g2 * 0.04 * (1 / (r * r * r) - 0.064) / 0.936;
-    }
-  }
-  return h;
-}
+// (no invented craters: every crater you see is in the MOLA data)
 function ripples(px, py, pz, s, field){
   if (s > 1.2) return 0;
   const sand = vnoise3(px / 240, py / 240, pz / 240, 21) + 0.5 * vnoise3(px / 97, py / 97, pz / 97, 26);
@@ -149,7 +128,7 @@ let EXAG = 1, FIELD = 0;
 function height(dx, dy, dz, s){
   const lat = Math.asin(Math.max(-1, Math.min(1, dy))) / D2R; let lon = Math.atan2(-dz, dx) / D2R; if (lon < 0) lon += 360;
   const [h0, res] = molaH(lat, lon), px = dx * R, py = dy * R, pz = dz * R, f = FIELD = duneField(px, py, pz, h0);
-  return (h0 + detail(px, py, pz, s, res) + craters(px, py, pz, s, res) + ripples(px, py, pz, s, f) + dunes(px, py, pz, s, f)) * EXAG;
+  return (h0 + detail(px, py, pz, s, res) + ripples(px, py, pz, s, f) + dunes(px, py, pz, s, f)) * EXAG;
 }
 
 // ---- one chunk: positions relative to its centre, normals, heights, plus skirts ----
