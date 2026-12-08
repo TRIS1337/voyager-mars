@@ -1,0 +1,67 @@
+{
+ "ppd": 256,
+ "radius": 3396000,
+ "source": "USGS MOLA-HRSC blended DEM v2, 200 m",
+ "sites": {
+  "gale": {
+   "rows": 2048,
+   "cols": 2054,
+   "latTop": -0.58984375,
+   "lonLeft": 133.43359375,
+   "lat": -4.59,
+   "lon": 137.44,
+   "min": -4682,
+   "max": 1955
+  },
+  "jezero": {
+   "rows": 2048,
+   "cols": 2158,
+   "latTop": 22.44140625,
+   "lonLeft": 73.23828125,
+   "lat": 18.44,
+   "lon": 77.45,
+   "min": -4918,
+   "max": 1554
+  },
+  "olympus": {
+   "rows": 2048,
+   "cols": 2162,
+   "latTop": 22.65234375,
+   "lonLeft": 221.98046875,
+   "lat": 18.65,
+   "lon": 226.2,
+   "min": -2092,
+   "max": 21226
+  },
+  "valles": {
+   "rows": 2048,
+   "cols": 2076,
+   "latTop": -5.50390625,
+   "lonLeft": 283.94921875,
+   "lat": -9.5,
+   "lon": 288,
+   "min": -5406,
+   "max": 5386
+  },
+  "noctis": {
+   "rows": 2048,
+   "cols": 2064,
+   "latTop": -3.00390625,
+   "lonLeft": 253.97265625,
+   "lat": -7,
+   "lon": 258,
+   "min": 2139,
+   "max": 8869
+  },
+  "gusev": {
+   "rows": 2048,
+   "cols": 2116,
+   "latTop": -10.56640625,
+   "lonLeft": 171.33984375,
+   "lat": -14.57,
+   "lon": 175.47,
+   "min": -2941,
+   "max": 2896
+  }
+ }
+}

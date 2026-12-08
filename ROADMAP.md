@@ -104,10 +104,14 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       but not black.
 - [x] A20 Kestrel lights: nav/strobe halos, landing light (soft beam on the terrain + a spot light for rocks and the
       ship) with the gear at dusk/night below 3 km, blue-white engine glow in warp. Tested at night over Gale, 114 fps.
-- [ ] A21 Real Mars data upgrade (approved, downloading): USGS Viking MDIM 2.1 colour mosaic (232 m/px, public domain)
-      and USGS MOLA-HRSC blended DEM (200 m/px, public domain), cut into tiles (global ~64 px/deg + finer crops at the
-      sites) and streamed by the workers in place of `2k_mars.jpg` and the 16 px/deg MOLA grid. The sources are 12.7 GB
-      and 11.4 GB uncompressed BigTIFFs on the USGS Astrogeology S3 bucket (byte ranges work).
+- [x] A21 Real Mars data upgrade (8 Dec 2026): USGS MOLA-HRSC blended DEM (200 m) → 64 px/deg global tiles (residuals
+      over t16, 238 MB) + 256 px/deg site crops; USGS Viking MDIM 2.1 colour (232 m) → 8k global map, 64 px/deg tiles
+      and 256 px/deg site crops, graded to the old map. Worker picks the grid by vertex spacing (deterministic, morphs in),
+      loads tiles on demand (LRU of 48). Colour: a 45° window of tiles follows the camera, plus the site crop.
+      Removed the invented 1.8 km dark noise patches. Tested: rover-site heights match the data, no console errors,
+      7-9 ms per frame (8.3 median / 10.3 p90 at 300 m over Gale, 1600×900).
+      Ideas: lossless WebP for t64 (~30% smaller); soften Viking's baked-in shading close up; 256 px/deg everywhere
+      HRSC has real data (would need ~2 GB, too big for Pages).
 
 ## Next (phase B: the whole solar system is flyable)
 - [ ] B1 One engine for both views: the explorer's Float64 floating-origin renderer draws the solar system too

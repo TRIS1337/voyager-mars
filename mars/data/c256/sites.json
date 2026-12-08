@@ -1,0 +1,41 @@
+{
+ "ppd": 256,
+ "sites": {
+  "gale": {
+   "rows": 2048,
+   "cols": 2054,
+   "latTop": -0.58984375,
+   "lonLeft": 133.43359375
+  },
+  "jezero": {
+   "rows": 2048,
+   "cols": 2158,
+   "latTop": 22.44140625,
+   "lonLeft": 73.23828125
+  },
+  "olympus": {
+   "rows": 2048,
+   "cols": 2162,
+   "latTop": 22.65234375,
+   "lonLeft": 221.98046875
+  },
+  "valles": {
+   "rows": 2048,
+   "cols": 2076,
+   "latTop": -5.50390625,
+   "lonLeft": 283.94921875
+  },
+  "noctis": {
+   "rows": 2048,
+   "cols": 2064,
+   "latTop": -3.00390625,
+   "lonLeft": 253.97265625
+  },
+  "gusev": {
+   "rows": 2048,
+   "cols": 2116,
+   "latTop": -10.56640625,
+   "lonLeft": 171.33984375
+  }
+ }
+}

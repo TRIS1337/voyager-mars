@@ -1,6 +1,7 @@
 // Terrain worker for the Mars explorer.
 // Builds one quadtree chunk of the planet at a time: a (N+1)x(N+1) grid on a cube-sphere face, with
-// elevation from NASA MOLA (16 px/deg everywhere, 128 px/deg at the six landing sites) and, below the
+// elevation from NASA MOLA (16 px/deg everywhere) refined by the USGS MOLA-HRSC blended DEM (64 px/deg everywhere,
+// 256 px/deg at the six landing sites; 128 px/deg MOLA crops if those files are missing) and, below the
 // resolution of the data, seeded procedural detail (gentle rolling relief, sand ripples). No craters are invented:
 // the ones you see are the real ones in the data. The detail is a pure function of the 3D position on Mars, so the
 // same place always gets exactly the same rocks and nothing has to be stored.
@@ -39,11 +40,60 @@ async function load(base){
     for (let y = 0; y < 720; y++) G.set(t.a.subarray(y * 720, y * 720 + 720), (ty * 720 + y) * GW + tx * 720);
   }));
   await Promise.all(jobs);
-  const meta = await (await fetch(base + 'sites.json')).json();
-  await Promise.all(Object.entries(meta.sites).map(async ([id, s]) => {
-    const t = await decodePng(`${base}${id}.png`);
-    SITES.push({ id, a: t.a, w: t.w, h: t.h, latTop: s.latTop, lonLeft: s.lonLeft, ppd: meta.ppd });
-  }));
+  BASE = base;
+  // landing-site crops: 256 px/deg (USGS MOLA-HRSC blend) if present, else the 128 px/deg MOLA ones loaded now
+  const m2 = await fetch(base + 's256/sites.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (m2){ for (const [id, s] of Object.entries(m2.sites)) SITES.push({ id, a: null, w: s.cols, h: s.rows, latTop: s.latTop, lonLeft: s.lonLeft, ppd: m2.ppd, url: `${base}s256/${id}.png` }); SITE_LAZY = true; }
+  else {
+    const meta = await (await fetch(base + 'sites.json')).json();
+    await Promise.all(Object.entries(meta.sites).map(async ([id, s]) => {
+      const t = await decodePng(`${base}${id}.png`);
+      SITES.push({ id, a: t.a, w: t.w, h: t.h, latTop: s.latTop, lonLeft: s.lonLeft, ppd: meta.ppd });
+    }));
+  }
+  T64_OK = await fetch(base + 't64/t64_0_0.png').then(r => r.ok).catch(() => false);
+}
+// ---- finer data, loaded when a request needs it ----
+// Which data a height uses depends only on the vertex spacing s, never on what happens to be loaded, so a chunk and the
+// parent shape it morphs toward (heights at 2s, 4s) always agree: 16 px/deg for coarse chunks, the 64 px/deg layer
+// (USGS MOLA-HRSC blend, ~926 m) from s < 4 km, the 256 px/deg site crops (~231 m) from s < 1 km.
+let BASE = '', T64_OK = false, SITE_LAZY = false;
+const T64 = new Map(), T64_TILE = 960, T64_A = 2, T64_W = T64_TILE + 2 * T64_A, T64_MAX = 48;
+const w64 = s => s <= 2000 ? 1 : s >= 4000 ? 0 : (t => t * t * (3 - 2 * t))((4000 - s) / 2000);
+const wSite = s => s <= 500 ? 1 : s >= 1000 ? 0 : (t => t * t * (3 - 2 * t))((1000 - s) / 500);
+const t64key = (lat, lon) => { const tx = Math.min(23, Math.floor(lon * 64 / T64_TILE)), ty = Math.max(0, Math.min(11, Math.floor((90 - lat) * 64 / T64_TILE))); return ty * 24 + tx; };
+async function loadT64(key){
+  let t = T64.get(key);
+  if (!t){
+    t = { a: null, p: decodePng(`${BASE}t64/t64_${key % 24}_${(key / 24) | 0}.png`).then(r => {
+      const a = new Int16Array(r.a.length);                   // zigzag residual over the 16 px/deg grid
+      for (let i = 0; i < a.length; i++){ const z = r.a[i] + 32768; a[i] = z & 1 ? -((z + 1) >> 1) : z >> 1; }
+      t.a = a; }).catch(() => { t.a = new Int16Array(T64_W * T64_W); }) };   // missing tile: no correction
+    T64.set(key, t);
+    if (T64.size > T64_MAX){ for (const [k, v] of T64){ if (v.a && k !== key){ T64.delete(k); break; } } }
+  } else { T64.delete(key); T64.set(key, t); }                 // most recently used last
+  if (!t.a) await t.p;
+}
+async function loadSite(S){ if (!S.a){ if (!S.p) S.p = decodePng(S.url).then(r => { S.a = r.a; }).catch(() => { S.bad = true; }); await S.p; } }
+const inSite = (S, lat, lon) => lat <= S.latTop && lat >= S.latTop - S.h / S.ppd && lon >= S.lonLeft && lon <= S.lonLeft + S.w / S.ppd;
+// make sure every tile/crop the points need at spacing s is in memory
+async function need(points, s){
+  if ((s >= 4000 || !T64_OK) && (s >= 1000 || !SITE_LAZY)) return;
+  const keys = new Set(), sites = new Set();
+  for (const [lat, lon] of points){
+    if (T64_OK && s < 4000){
+      if (Math.abs(lat) > 86){ const ty = lat > 0 ? 0 : 11; for (let tx = 0; tx < 24; tx++) keys.add(ty * 24 + tx); }
+      else keys.add(t64key(lat, lon));
+    }
+    if (SITE_LAZY && s < 1000) for (const S of SITES) if (!S.a && !S.bad && inSite(S, lat, lon)) sites.add(S);
+  }
+  await Promise.all([...[...keys].map(loadT64), ...[...sites].map(loadSite)]);
+}
+const latLon = d => { const lat = Math.asin(Math.max(-1, Math.min(1, d[1]))) / D2R; let lon = Math.atan2(-d[2], d[0]) / D2R; if (lon < 0) lon += 360; return [lat, lon]; };
+function chunkPoints(face, u0, v0, size, pad){
+  const pts = [], d = [0, 0, 0], n = 8;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++){ cubeDir(face, u0 - pad + (size + 2 * pad) * i / n, v0 - pad + (size + 2 * pad) * j / n, d); pts.push(latLon(d)); }
+  return pts;
 }
 const crw = t => { const t2 = t * t, t3 = t2 * t; return [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]; };
 function globalAt(x, y){ // x, y in pixels (centres at +0.5); bicubic, wraps in longitude
@@ -61,13 +111,23 @@ function cropAt(S, x, y){
   return s;
 }
 // elevation from the measured data; returns [height, resolution of the data there in metres]
-function molaH(lat, lon){
+function molaH(lat, lon, s){
   let h = globalAt(lon * 16 - 0.5, (90 - lat) * 16 - 0.5), res = 3704;
-  for (const S of SITES){
+  const k64 = T64_OK ? w64(s) : 0;
+  if (k64 > 0){
+    const key = t64key(lat, lon), t = T64.get(key);
+    if (t && t.a){
+      const x = lon * 64 - 0.5 - ((key % 24) * T64_TILE - T64_A), y = (90 - lat) * 64 - 0.5 - (((key / 24) | 0) * T64_TILE - T64_A);
+      h += k64 * cropAt({ a: t.a, w: T64_W, h: T64_W }, x, y); res = 3704 + (926 - 3704) * k64;
+    }
+  }
+  const kS = SITE_LAZY ? wSite(s) : 1;
+  if (kS > 0) for (const S of SITES){
+    if (!S.a) continue;
     const x = (lon - S.lonLeft) * S.ppd - 0.5, y = (S.latTop - lat) * S.ppd - 0.5;
-    const e = Math.min(x, y, S.w - 1 - x, S.h - 1 - y); if (e <= 2) continue;
-    const w = e >= 60 ? 1 : (e - 2) / 58, ws = w * w * (3 - 2 * w);
-    h += (cropAt(S, x, y) - h) * ws; res = 3704 + (463 - 3704) * ws;
+    const e = Math.min(x, y, S.w - 1 - x, S.h - 1 - y), M = 0.47 * S.ppd; if (e <= 2) continue;
+    const w = e >= M ? 1 : (e - 2) / (M - 2), ws = w * w * (3 - 2 * w) * kS, rs = 59270 / S.ppd;   // metres per pixel (1 deg = 59.27 km on Mars)
+    h += (cropAt(S, x, y) - h) * ws; res += (rs - res) * ws;
   }
   return [h, res];
 }
@@ -129,7 +189,7 @@ function height(dx, dy, dz, s){
   const lat = Math.asin(Math.max(-1, Math.min(1, dy))) / D2R; let lon = Math.atan2(-dz, dx) / D2R; if (lon < 0) lon += 360;
   // (no invented dune fields either: the dark sand regions come from the real colour map; the dune code is kept for
   // when real dune outlines are added)
-  const [h0, res] = molaH(lat, lon), px = dx * R, py = dy * R, pz = dz * R, f = FIELD = 0;
+  const [h0, res] = molaH(lat, lon, s), px = dx * R, py = dy * R, pz = dz * R, f = FIELD = 0;
   return (h0 + detail(px, py, pz, s, res) + ripples(px, py, pz, s, f)) * EXAG;
 }
 
@@ -271,10 +331,14 @@ onmessage = async e => {
   if (m.type === 'init'){ ready = load(m.base).then(() => postMessage({ type: 'ready' })).catch(err => postMessage({ type: 'error', msg: String(err) })); return; }
   // every request says which height exaggeration it is for (the page keeps the old planet on screen while a new one builds)
   if (m.type === 'chunk'){
-    await ready; EXAG = m.ex || 1;
+    await ready;
+    const sp = R * m.size * Math.PI / 4 / N; await need(chunkPoints(m.face, m.u0, m.v0, m.size, 2 * m.size / N), sp);
+    EXAG = m.ex || 1;
     const r = buildChunk(m);
     postMessage({ type: 'chunk', ...r }, [r.pos.buffer, r.nrm.buffer, r.dir.buffer, r.hts.buffer, r.sand.buffer, r.mo.buffer, r.mo2.buffer, r.mon.buffer]);
   }
-  if (m.type === 'rocks'){ await ready; EXAG = m.ex || 1; const r = buildRocks(m); postMessage({ type: 'rocks', ...r }, [r.rocks.buffer]); }
-  if (m.type === 'height'){ await ready; EXAG = m.ex || 1; postMessage({ type: 'height', id: m.id, h: height(m.dx, m.dy, m.dz, m.s || 1) }); }
+  if (m.type === 'rocks'){ await ready;
+    const size = 2 / Math.pow(2, m.K); await need(chunkPoints(m.face, -1 + m.i * size, -1 + m.j * size, size, 0.02 * size), 1);
+    EXAG = m.ex || 1; const r = buildRocks(m); postMessage({ type: 'rocks', ...r }, [r.rocks.buffer]); }
+  if (m.type === 'height'){ await ready; await need([latLon([m.dx, m.dy, m.dz])], m.s || 1); EXAG = m.ex || 1; postMessage({ type: 'height', id: m.id, h: height(m.dx, m.dy, m.dz, m.s || 1) }); }
 };

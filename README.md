@@ -7,7 +7,14 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
 ## Mars Explorer (explorer/)
 
 - **The whole planet, true scale.** A cube-sphere quadtree (6 faces, 32×32 chunks with skirts, down to ~1.3 m vertex spacing)
-  is built by Web Workers from the MOLA grids. It uses 16 px/deg everywhere and 128 px/deg at the six sites, with bicubic sampling.
+  is built by Web Workers from the MOLA grids, refined by the USGS MOLA-HRSC blended elevation model: 16 px/deg (~3.7 km)
+  far away, 64 px/deg (~926 m) everywhere once you are closer, and 256 px/deg (~231 m) at the six sites, with bicubic
+  sampling. Which grid a chunk uses depends only on its vertex spacing, so the finer data morphs in without popping, and
+  the 64 px/deg tiles (15°×15°) and site crops are fetched only when you get near them.
+- **Real colour, sharper.** The colour comes from the USGS Viking colour mosaic (MDIM 2.1): an 8k global map, a 45°
+  window of 64 px/deg tiles that follows you, and the 256 px/deg crop when you are near a landing site. It was graded to
+  the old map's overall colours (gain and offset per channel), so the planet keeps its look and gains detail. The old
+  invented 1.8 km dark patches are gone; dark ground now comes only from the real map, and rock shows on steep slopes.
   Olympus Mons is ~600 km wide and 21+ km high, and Valles Marineris is ~4,000 km long and up to 7+ km deep, both from the data.
 - **Far render distance.** Rendering is camera-relative (floating origin, Float64 world positions) with a logarithmic depth buffer.
   Chunks are hidden by horizon culling and frustum culling, and a chunk's parent stays drawn until all four children are ready.
@@ -146,13 +153,20 @@ mars/data/sites.json    Crop bounds of the 6 high-res landing sites
 mars/data/global4.png   Whole Mars, 4 px/degree (~14.8 km grid)
 mars/data/<site>.png    6 landing-site crops, 128 px/degree (~463 m grid): gale, jezero, olympus, valles, noctis, gusev
 mars/data/t16/t16_X_Y.png   Whole Mars, 16 px/degree (~3.7 km grid), 32 tiles of 45°×45°
+mars/data/t64/t64_X_Y.png   Whole Mars, 64 px/degree (~926 m), 288 tiles of 15°×15° (+2 px apron): difference from t16 (238 MB)
+mars/data/s256/<site>.png   The six site crops at 256 px/degree (~231 m), absolute heights, + sites.json (22 MB)
+mars/data/c64/c64_X_Y.jpg   Colour, 64 px/degree, 288 tiles of 15°×15°, left edge 180° W (49 MB)
+mars/data/c256/<site>.jpg   Colour of the six sites at 256 px/degree (6 MB)
+mars/textures/8k_mars.jpg   Colour, whole planet, 8192×4096 (7.9 MB)
+tools/dem/tile_dem.py       Builds t64 + s256 from the USGS DEM; tools/dem/tile_color.py builds the colour files
 tools/serve.js          Tiny local web server (no dependencies)
 tools/mola_fetch.js     Downloads MOLA data: global 4 ppd map + 128 ppd site crops (HTTP range requests)
 tools/mola16.js         Downloads the 16 ppd global map and splits it into the 32 tiles
 tools/bin2png.js        Converts the int16 .bin heightmaps into the lossless PNGs used by the page
 ```
 
-Total size: about 42 MB (Mars data 34.8 MB, of which the 16 ppd tiles are 23.6 MB; textures 5.9 MB). The largest file is 1.9 MB.
+With the USGS layers the site is about 390 MB, but a visit only downloads the tiles near where you fly (~0.8 MB of
+height and ~0.2 MB of colour per 15° tile, ~4 MB per site). Before them: about 42 MB (Mars data 34.8 MB, of which the 16 ppd tiles are 23.6 MB; textures 5.9 MB). The largest file is 1.9 MB.
 
 ## Putting it online (GitHub Pages, free)
 
@@ -193,6 +207,13 @@ node tools/bin2png.js mars/data
 - **Mars elevation:** NASA Mars Global Surveyor, MOLA (Mars Orbiter Laser Altimeter) MEGDR, PDS Geosciences Node,
   https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/ — files `meg004/megt90n000cb.img`,
   `meg016/megt90n000eb.img`, and range-read crops of `meg128/megt{00n,44n}{000,090,180,270}hb.img`. Public domain (NASA).
+- **Finer elevation:** USGS Astrogeology, "Mars MGS MOLA - MEX HRSC Blended DEM Global 200m v2" (Fergason, Hare &
+  Laura 2018), public domain. Same datum as MOLA: at the six sites the two agree to within tens of metres on average.
+  Heights the explorer reads at the rover sites with it: Curiosity −4,509 m (published −4,501), Perseverance −2,567 m
+  (−2,569), Spirit −1,976 m (the blend itself says −1,978 there; MOLA's published value is −1,944).
+- **Finer colour:** USGS Astrogeology, "Mars Viking Colorized Global Mosaic 232m" (MDIM 2.1), public domain. Viking
+  photographs carry the sun's shading of their day, so some slopes look lit from a fixed side close up.
+- Both are 11-13 GB uncompressed GeoTIFFs; the tools above read them with byte ranges / memory maps.
 - **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps) is procedural, not measured.
   Craters and dune fields are not invented; only the measured relief is there.
 - **Checked against published elevations** (Dec 2026, heights the explorer reads at each point vs NASA/MOLA values):
