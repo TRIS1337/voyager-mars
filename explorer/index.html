@@ -41,6 +41,7 @@ body.cockpit #hud{display:none}
 #net input{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);border-radius:6px;color:#f3e9dc;padding:4px 6px;font:12px 'JetBrains Mono',monospace;width:100px}
 #net .r{display:flex;gap:6px;align-items:center;margin-top:6px}
 #nStat{margin-top:6px;font:11px 'JetBrains Mono',monospace;color:#d9c7b4}
+.ptag{position:fixed;transform:translate(10px,-50%);pointer-events:none;font:500 11px Barlow,sans-serif;color:rgba(235,225,205,.78);text-shadow:0 0 3px #000;white-space:nowrap;letter-spacing:.03em}
 .ntag{position:fixed;transform:translate(-50%,-100%);pointer-events:none;font:600 12px Barlow,sans-serif;color:#cfe0ff;background:rgba(10,20,40,.55);border:1px solid rgba(110,160,255,.35);border-radius:6px;padding:2px 7px;white-space:nowrap}
 #err{position:fixed;bottom:60px;left:14px;color:#ff8a6a;font:12px monospace;white-space:pre-wrap;max-width:80vw}
 </style>
@@ -195,10 +196,10 @@ const colTex = new THREE.TextureLoader().load('../mars/textures/2k_mars.jpg', t 
 colTex.wrapS = THREE.RepeatWrapping; colTex.generateMipmaps = true; colTex.minFilter = THREE.LinearMipmapLinearFilter;
 const terrMat = new THREE.ShaderMaterial({
   uniforms: Object.assign({ tCol: { value: colTex }, uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }, uLampOn: { value: 0 },
-    tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShOn: { value: new THREE.Vector2(0, 0) }, uTx: { value: new THREE.Vector2(1, 1) }, uBias: { value: new THREE.Vector2(0, 0) }, uSplitK: { value: SPLIT_MAX - 0.7 } }, atmoU),
+    tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShOn: { value: new THREE.Vector2(0, 0) }, uTx: { value: new THREE.Vector2(1, 1) }, uBias: { value: new THREE.Vector2(0, 0) }, uSplitK: { value: SPLIT_MAX - 0.7 }, uNO: { value: new THREE.Vector2(0, 0) } }, atmoU),
   vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
-uniform mat4 uM0; uniform mat4 uM1; uniform float uSplitK;
+uniform mat4 uM0; uniform mat4 uM1; uniform float uSplitK; uniform vec2 uNO;
 attribute vec3 aDir; attribute vec2 aSand; attribute vec4 aMorph; attribute vec3 aMorph2; attribute vec3 aMorphN;
 varying vec3 vN; varying vec3 vDir; varying vec3 vRel; varying vec4 vS0; varying vec4 vS1; varying vec2 vSand;
 void main(){ vec3 p = position, nn = normal;
@@ -207,7 +208,10 @@ void main(){ vec3 p = position, nn = normal;
   if (aMorph.w > 0.0){ float dist = length((modelMatrix*vec4(position, 1.0)).xyz - cameraPosition), k2 = aMorph.w*uSplitK;
     float ac = smoothstep(0.5*k2, k2, dist), ap = smoothstep(k2, 2.0*k2, dist);
     p += ac*(aMorph.xyz + ap*aMorph2); nn = normal + ac*aMorphN; }
-  vec4 wp = modelMatrix*vec4(p, 1.0); vRel = wp.xyz; vN = nn; vDir = aDir; vS0 = uM0*wp; vS1 = uM1*wp; vSand = aSand;
+  vec4 wp = modelMatrix*vec4(p, 1.0); vRel = wp.xyz; vN = nn; vDir = aDir; vSand = aSand;
+  // shadow lookups start a texel or so out along the normal (normal-offset): no acne, and no big depth bias that
+  // would detach shadows from the rocks and feet that cast them
+  vec3 no = normalize(nn); vS0 = uM0*(wp + vec4(no*uNO.x, 0.0)); vS1 = uM1*(wp + vec4(no*uNO.y, 0.0));
   gl_Position = projectionMatrix*viewMatrix*wp;
   #include <logdepthbuf_vertex>
 }`,
@@ -219,10 +223,13 @@ uniform sampler2D tCol; uniform vec3 uLampPos; uniform vec3 uLampDir; uniform fl
 uniform sampler2D tSh0; uniform sampler2D tSh1; uniform vec2 uShOn; uniform vec2 uTx; uniform vec2 uBias; varying vec4 vS0; varying vec4 vS1; varying vec2 vSand;
 // sun shadows from two cascades: a sharp one round you, a wide one for cliffs and canyon walls
 float shTap(sampler2D m, vec2 uv, float z){ return step(z, unpackRGBAToDepth(texture2D(m, uv))); }
+// bilinear comparison: the four texels round the point, compared and blended, so edges are smooth instead of stepped
+float shBil(sampler2D m, vec2 uv, float z, float tx){ vec2 p = uv/tx - 0.5, f = fract(p), b = (floor(p) + 0.5)*tx;
+  return mix(mix(shTap(m, b, z), shTap(m, b + vec2(tx, 0.0), z), f.x), mix(shTap(m, b + vec2(0.0, tx), z), shTap(m, b + vec2(tx), z), f.x), f.y); }
 float shPCF(sampler2D m, vec4 s, float tx, float bias){
   vec3 c = s.xyz/s.w; float z = c.z - bias, a = 0.0;
-  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += shTap(m, c.xy + vec2(float(i), float(j))*tx, z);
-  return a/9.0; }
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += shBil(m, c.xy + vec2(float(i), float(j))*tx, z, tx)*(i == 0 && j == 0 ? 4.0 : (i == 0 || j == 0 ? 2.0 : 1.0));
+  return a/16.0; }
 float inBox(vec4 s){ vec3 c = s.xyz/s.w; vec2 e = min(c.xy, 1.0 - c.xy); return (c.z > 1.0) ? 0.0 : smoothstep(0.0, 0.08, min(e.x, e.y)); }
 float h3(vec3 p){ p = fract(p*vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y)*p.z); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
@@ -254,13 +261,15 @@ void main(){
   alb = mix(alb, alb*vec3(0.62, 0.58, 0.56), smoothstep(0.12, 0.4, slope));       // steep ground shows rock
   // layered cliffs: steep walls show the sedimentary and lava beds as bands by true elevation (thick beds ~120 m,
   // thin ones ~8 m that fade with distance), bent a little so they do not look ruled
-  float cliff = smoothstep(0.05, 0.18, slope);                                     // from ~20° (canyon walls are 20-40°)
-  if (cliff > 0.0){ float e = vSand.y + 30.0*(vn(wp/900.0) - 0.5) + 6.0*(sm - 0.5);
+  // (both fade out with distance before the bands get finer than a pixel, so the planet seen from orbit stays clean)
+  float cliff = smoothstep(0.05, 0.18, slope)*(1.0 - smoothstep(120.0*200.0, 120.0*500.0, dist));   // from ~20° (canyon walls are 20-40°)
+  if (cliff > 0.0){ float e = vSand.y + 30.0*(vn(wp/900.0) - 0.5) + 6.0*(sm - 0.5)*fm;
     float bt = h3(vec3(floor(e/120.0), 4.7, 1.3)), bf = h3(vec3(floor(e/8.0), 2.1, 9.4)), ef = 1.0 - smoothstep(8.0*200.0, 8.0*600.0, dist);
     vec3 bed = mix(vec3(0.68, 0.64, 0.62), vec3(1.3, 1.12, 0.94), bt)*(1.0 + (bf - 0.5)*0.36*ef);
     alb *= mix(vec3(1.0), bed, cliff); }
-  // dune fields: dark basaltic sand (albedo ~0.1), a faint dust cover on the crests
-  float sandF = vSand.x;
+  // dune fields: dark basaltic sand (albedo ~0.1), a faint dust cover on the crests. Only near you: from high up the
+  // planet keeps the colours of the real (Viking) albedo map, which already shows the big dark sand regions.
+  float sandF = vSand.x*(1.0 - smoothstep(8000.0, 30000.0, dist));
   if (sandF > 0.0) alb = mix(alb, vec3(0.105, 0.082, 0.068)*(0.9 + 0.25*mid*fm)*(1.0 + 0.35*smoothstep(0.02, 0.0, slope)), sandF*0.85);
   vec3 Ts = sunT(r, dot(up, uSunDir));
   float ndl = max(dot(N, uSunDir), 0.0);
@@ -268,10 +277,10 @@ void main(){
   vec3 skyAmb = vec3(0.42, 0.27, 0.17)*0.30*day*(0.6 + 0.4*dot(N, up));
   float sh = 1.0;
   if (ndl > 0.0){
-    float tn = sqrt(max(0.0, 1.0 - ndl*ndl))/max(ndl, 0.05);                  // slope-scaled bias against acne
+    float tn = sqrt(max(0.0, 1.0 - ndl*ndl))/max(ndl, 0.05);                  // a little slope-scaled bias on top
     float w1 = uShOn.y*inBox(vS1), w0 = uShOn.x*inBox(vS0);
-    float s1 = w1 > 0.0 ? shPCF(tSh1, vS1, uTx.y, uBias.y*(1.5 + 2.0*min(tn, 8.0))) : 1.0;
-    float s0 = w0 > 0.0 ? shPCF(tSh0, vS0, uTx.x, uBias.x*(1.5 + 2.0*min(tn, 8.0))) : 1.0;
+    float s1 = (w1 > 0.0 && w0 < 0.999) ? shPCF(tSh1, vS1, uTx.y, uBias.y*(0.5 + 0.5*min(tn, 4.0))) : 1.0;
+    float s0 = w0 > 0.0 ? shPCF(tSh0, vS0, uTx.x, uBias.x*(0.5 + 0.5*min(tn, 4.0))) : 1.0;
     sh = mix(mix(1.0, s1, w1), s0, w0);
   }
   vec3 col = alb*(Ts*ndl*sh*uSunI*0.11 + skyAmb*uSunI*0.11);
@@ -350,6 +359,81 @@ function orientStars(W){
   // rows: our x = X, our y = pole, our z = -Yb
   _sm.set(X[0], X[1], X[2], 0, p[0], p[1], p[2], 0, -Yb[0], -Yb[1], -Yb[2], 0, 0, 0, 0, 1);
   starGroup.quaternion.setFromRotationMatrix(_sm);
+}
+
+// ---------------------------------------------------------------- the planets, where they really are in Mars' sky
+// JPL "Approximate Positions of the Planets" (Standish): J2000 ecliptic elements + rates per century, the same as the
+// solar-system view. Each body's direction from Mars goes on the star sphere (ICRF); its brightness comes from its
+// distance and phase (magnitude laws after Mallama), so Earth is a blue evening/morning "star" with the Moon beside it.
+const MARS_EL = [1.52371034, 0.00001847, 0.09339410, 0.00007882, 1.84969142, -0.00813131, -4.55343205, 19140.30268499, -23.94362959, 0.44441088, 49.55953891, -0.29257343];
+const PLANETS = [
+  ['Mercury', [0.38709927, 0.00000037, 0.20563593, 0.00001906, 7.00497902, -0.00594749, 252.25032350, 149472.67411175, 77.45779628, 0.16047689, 48.33076593, -0.12534081], a => -0.6 + 0.0498 * a - 4.88e-4 * a * a + 3.02e-6 * a ** 3, [0.86, 0.8, 0.74]],
+  ['Venus', [0.72333566, 0.00000390, 0.00677672, -0.00004107, 3.39467605, -0.00078890, 181.97909950, 58517.81538729, 131.60246718, 0.00268329, 76.67984255, -0.27769418], a => -4.47 + 0.0103 * a + 5.7e-5 * a * a + 1.3e-7 * a ** 3, [1, 0.96, 0.86]],
+  ['Earth', [1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0, 0], a => -3.99 - 1.06e-3 * a + 2.05e-4 * a * a, [0.6, 0.77, 1]],
+  ['Moon', null, a => 0.21 + 0.026 * a + 4e-9 * a ** 4, [0.9, 0.9, 0.87]],
+  ['Jupiter', [5.20288700, -0.00011607, 0.04838624, -0.00013253, 1.30439695, -0.00183714, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106], a => -9.40 + 0.005 * a, [1, 0.92, 0.8]],
+  ['Saturn', [9.53667594, -0.00125060, 0.05386179, -0.00050991, 2.48599187, 0.00193609, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794], a => -8.88 + 0.044 * a, [1, 0.88, 0.66]],
+  ['Uranus', [19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451, 428.48202785, 170.95427630, 0.40805281, 74.01692503, 0.04240589], () => -7.19, [0.72, 0.9, 1]],
+  ['Neptune', [30.06992276, 0.00026291, 0.00859048, 0.00005105, 1.77004347, 0.00035372, -55.12002969, 218.45945325, 44.96476227, -0.32241464, 131.78422574, -0.00508664], () => -6.87, [0.58, 0.72, 1]],
+];
+function helioEcl(p, T){                                 // heliocentric J2000 ecliptic position (AU) at T centuries from J2000
+  const g = i => p[i] + p[i + 1] * T, a = g(0), e = g(2), I = g(4) * D2R, vp = g(8) * D2R, O = g(10) * D2R, w = vp - O;
+  const M = (((g(6) * D2R - vp) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; let E = M + e * Math.sin(M);
+  for (let k = 0; k < 8; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E), co = Math.cos(O), so = Math.sin(O), cw = Math.cos(w), sw = Math.sin(w), ci = Math.cos(I), si = Math.sin(I);
+  return [(cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp, (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp, sw * si * xp + cw * si * yp];
+}
+const OBL = 23.43928 * D2R, eclToEq = v => [v[0], v[1] * Math.cos(OBL) - v[2] * Math.sin(OBL), v[1] * Math.sin(OBL) + v[2] * Math.cos(OBL)];
+const SKY = { labels: true, list: [] };
+{ const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.26, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  // no mipmaps: a sprite a few pixels wide would otherwise sample a blurred level and lose its bright core
+  const tex = new THREE.CanvasTexture(c); tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  for (const [name, el, mag, col] of PLANETS){
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+    const mat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: tex, color: new THREE.Color(), depthWrite: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending });
+    const pt = new THREE.Points(g, mat); pt.frustumCulled = false; pt.renderOrder = 0; starGroup.add(pt);
+    const tag = document.createElement('div'); tag.className = 'ptag'; tag.style.display = 'none'; document.body.appendChild(tag);
+    SKY.list.push({ name, el, mag, col, pt, mat, tag, dir: [0, 0, 1], au: 0, m: 9, k: 0 });
+  } }
+function updatePlanets(dtDays){                          // dtDays: days from J2000 (TT)
+  const T = dtDays / 36525, mars = helioEcl(MARS_EL, T), rM = Math.hypot(...mars);
+  // the Moon about Earth (low-precision series), to split Earth from the Earth-Moon barycentre
+  const L = (218.316 + 13.176396 * dtDays) * D2R, Mm = (134.963 + 13.064993 * dtDays) * D2R, F = (93.272 + 13.229350 * dtDays) * D2R;
+  const lon = L + 6.289 * D2R * Math.sin(Mm), lat = 5.128 * D2R * Math.sin(F), rm = (385001 - 20905 * Math.cos(Mm)) / 149597870.7;
+  const moon = [rm * Math.cos(lat) * Math.cos(lon), rm * Math.cos(lat) * Math.sin(lon), rm * Math.sin(lat)];
+  let earth = null;
+  for (const P of SKY.list){
+    let h;
+    if (P.el){ h = helioEcl(P.el, T); if (P.name === 'Earth'){ h = h.map((v, i) => v - moon[i] / 82.3); earth = h; } }
+    else h = earth.map((v, i) => v + moon[i]);
+    const rel = [h[0] - mars[0], h[1] - mars[1], h[2] - mars[2]], d = Math.hypot(...rel), r = Math.hypot(...h);
+    const alpha = Math.acos(Math.max(-1, Math.min(1, (r * r + d * d - rM * rM) / (2 * r * d)))) / D2R;
+    P.m = P.mag(alpha) + 5 * Math.log10(r * d); P.au = d; P.dir = eclToEq(rel.map(v => v / d));
+    P.pt.geometry.attributes.position.setXYZ(0, P.dir[0] * 4.8e8, P.dir[1] * 4.8e8, P.dir[2] * 4.8e8); P.pt.geometry.attributes.position.needsUpdate = true;
+    P.k = Math.min(4, Math.max(0.03, 1.4 * Math.pow(10, -0.4 * (P.m - 1))));                 // how bright, next to the stars
+    // the frame is 8-bit, so colour is clamped before blending: the hue goes in the colour, brightness in alpha and size
+    P.mat.size = 2.6 * (1.3 + 0.9 * Math.min(4, Math.max(0, 1 - P.m))); P.a = Math.min(1, P.k);
+    P.mat.color.setRGB(P.col[0], P.col[1], P.col[2]);
+  }
+  SKY.sunDir = eclToEq(mars.map(v => -v / rM));           // check against the sun model: the Sun as seen from Mars (ICRF)
+}
+const _pv = new THREE.Vector3();
+function skyLabels(fade){                                 // names next to the planets you can see (N toggles)
+  for (const P of SKY.list){
+    P.mat.opacity = fade * P.a;
+    let on = SKY.labels && P.name !== 'Moon' && P.k * fade > 0.12;                  // the Moon sits a hair from Earth: dot only
+    if (on){ _pv.set(P.dir[0], P.dir[1], P.dir[2]).applyQuaternion(starGroup.quaternion);
+      const b = camPos[0] * _pv.x + camPos[1] * _pv.y + camPos[2] * _pv.z, c = camPos[0] ** 2 + camPos[1] ** 2 + camPos[2] ** 2 - R * R;
+      const r = Math.sqrt(c + R * R);
+      if (b < 0 && b * b > c) on = false;                                           // behind Mars (or below the horizon)
+      else if (r - R < 50000 && b / r < 0.035) on = false;                          // near the ground: hills hide the lowest 2°
+      else { _pv.multiplyScalar(1e7).project(camera); on = _pv.z < 1 && Math.abs(_pv.x) < 1 && Math.abs(_pv.y) < 1; } }
+    if (!on){ if (P.tag.style.display !== 'none') P.tag.style.display = 'none'; continue; }
+    P.tag.style.display = 'block'; P.tag.style.left = ((_pv.x + 1) / 2 * innerWidth) + 'px'; P.tag.style.top = ((1 - _pv.y) / 2 * innerHeight) + 'px';
+    const t = `${P.name}${P.name === 'Earth' ? ' + Moon' : ''} · ${P.au.toFixed(2)} AU`; if (P.tag.textContent !== t) P.tag.textContent = t;
+  }
 }
 
 // ---------------------------------------------------------------- Phobos and Deimos, at true size and distance
@@ -586,7 +670,7 @@ function loft(secs, segs, mat, cut){
   zs.forEach(z => { const [sec, fi] = secAt(secs, z);
     for (let j = 0; j <= segs; j++){ const t = j / segs * Math.PI * 2, [x, y] = loftPt(sec, Math.cos(t), Math.sin(t)); pos.push(x, y, z); uv.push(j / segs, 1 - fi / (secs.length - 1)); } });
   for (let i = 0; i < zs.length - 1; i++) for (let j = 0; j < segs; j++){ const a = i * (segs + 1) + j, b = a + segs + 1;
-    if (cut && j < segs / 2 && cut((pos[a * 3] + pos[(b + 1) * 3]) / 2, (zs[i] + zs[i + 1]) / 2)) continue;
+    if (cut && cut((pos[a * 3] + pos[(b + 1) * 3]) / 2, (zs[i] + zs[i + 1]) / 2, j < segs / 2)) continue;
     idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals(); return new THREE.Mesh(g, mat);
@@ -597,7 +681,11 @@ const HULL = [[-10.6, 0.02, 0.02, 0.02, 0.05], [-10.1, 0.3, 0.2, 0.12, 0.05], [-
 // height of the hull's top skin at (x, z), and the cockpit opening: an ellipse under the canopy
 const hullTopY = (x, z) => { const [sec] = secAt(HULL, z), c = Math.min(1, Math.pow(Math.abs(x) / sec[1], 1 / 0.8)); return loftPt(sec, c, Math.sqrt(1 - c * c))[1]; };
 const PIT = { x: -0.18, z: -3.45, rx: 0.52, rz: 1.75 }, inPit = (x, z) => ((x - PIT.x) / PIT.rx) ** 2 + ((z - PIT.z) / PIT.rz) ** 2 < 1;
-ship.add(loft(HULL, 64, mHull, inPit));
+// gear bays in the belly (|x| ranges and z ranges; the same as tools/blender/build_kestrel.py), opened only when the
+// Blender gear is there to fill them
+const BAYS = [[0, 0.29, -6.1, -3.9], [0.16, 1.16, 0.72, 1.68], [1.16, 2.15, 0.97, 1.43]];
+const inBay = (x, z) => kestrelParts && BAYS.some(([a, b, c, d]) => Math.abs(x) >= a && Math.abs(x) <= b && z >= c && z <= d);
+ship.add(loft(HULL, 64, mHull, (x, z, top) => top ? inPit(x, z) : inBay(x, z)));
 // sensor tip on the nose
 const nose = lathe([[0, 10.95], [0.05, 10.75], [0.06, 10.4], [0, 10.3]], 10, mChrome); ship.add(nose);
 // canopy: a long bubble set off to the left (the pilot sits off-centre), with a frame of three hoops and a spine.
@@ -717,9 +805,10 @@ const plumeMat2 = plumeMat.clone(); plumeMat2.color.set(0xeaf6ff);
 const plume = new THREE.Group(), plumeCore = new THREE.Group(); plume.rotation.x = plumeCore.rotation.x = Math.PI / 2; ship.add(plume, plumeCore);
 for (const s of [-1, 1]){ const a = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 20, 1, true), plumeMat); a.position.set(s * ENG_X, 0, -0.06); plume.add(a);
   const b = new THREE.Mesh(new THREE.ConeGeometry(0.27, 1, 16, 1, true), plumeMat2); b.position.set(s * ENG_X, 0, -0.06); plumeCore.add(b); }
-// landing gear: three legs, each a strut with a chrome shock and a hinged brace, on wide pads (folded up by scaling)
+// landing gear: the real gear (wheels, retracting into bays) comes from the Blender parts and is mounted further down.
+// Only if that file cannot load: three simple legs on pads, folded up by scaling.
 const legs = new THREE.Group(); ship.add(legs);
-for (const [x, z] of [[0, -5.3], [-1.45, 4.4], [1.45, 4.4]]){
+if (!kestrelParts) for (const [x, z] of [[0, -5.3], [-1.45, 4.4], [1.45, 4.4]]){
   const l = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.5, 10), mDark); l.position.set(x, -1.15, z); legs.add(l);
   const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1.2, 10), mChrome); sh.position.set(x, -2.45, z); legs.add(sh);
   // the brace runs from the hull to a collar on the strut, and the pad hangs from an ankle joint
@@ -737,7 +826,7 @@ for (const m of shipMats) Object.assign(m, MARK);
 ship.traverse(o => { if (o.isMesh && o.material.blending !== THREE.AdditiveBlending) Object.assign(o.material, MARK); });   // the tub and any one-off finish
 ship.traverse(o => { if (o.isMesh) o.renderOrder = 4; });
 plume.traverse(o => { o.renderOrder = 5; }); plumeCore.traverse(o => { o.renderOrder = 5; });
-const GEAR_H = 3.35;                                      // ship origin to the bottom of the feet
+const GEAR_H = kestrelParts ? 1.86 : 3.35;               // ship origin to the ground under the wheels (oleos compressed) / the pads
 const sunLight = new THREE.DirectionalLight(0xfff1e0, 3.2); scene.add(sunLight); scene.add(sunLight.target);
 // shadow cascades. Near: the sun's own light, 2048² round the ship or astronaut (a few cm per texel on foot).
 // Far: a dark "light" that only renders a 2048² depth map of the land for many km, refreshed every few frames,
@@ -777,7 +866,7 @@ function setEnvUp(up, day){                                          // rows: lo
 useEnv(ship.getObjectByName('tub').material);
 // mount the Blender parts: fixed pieces merged by finish; the rudders as hinged parts; the nozzle petals instanced
 // (18 round each engine). Moving parts carry names, so the copies of other players' ships animate the same way.
-const PETAL_BASE = [];
+const PETAL_BASE = [], GEAR = [];
 if (kestrelParts){
   const fin = new Map(), parts = fittings(ship), add = o => { o.renderOrder = 4; o.castShadow = o.receiveShadow = true; return o; };
   const finish = m => { if (m.name === 'Flight orange') return mAcc;               // the same orange as the hull, so friends' ships turn it blue too
@@ -796,20 +885,66 @@ if (kestrelParts){
           .multiply(new THREE.Matrix4().makeRotationZ(j / ex.count * Math.PI * 2)).multiply(new THREE.Matrix4().makeTranslation(ex.hingeR, 0, ex.hingeZ)));
       meshes(node).forEach((m, i) => { const im = add(new THREE.InstancedMesh(m.geometry, finish(m.material), PETAL_BASE.length));
         im.name = 'kpetal' + i; im.frustumCulled = false; PETAL_BASE.forEach((b, k) => im.setMatrixAt(k, b)); ship.add(im); });
+    } else if (ex.kind){                                                           // landing gear: legs, oleos and doors, each about its pivot
+      const g = new THREE.Group(), nose = node.name.toLowerCase().includes('nose'), sd = ex.side | 0;
+      g.name = ex.kind === 'door' ? 'kdoor' + (nose ? 'N' : 'M') + sd : (ex.kind === 'leg' ? 'kleg' : 'koleo') + (nose ? 'N' : sd);
+      g.userData = { side: sd, nose }; g.position.copy(node.position);
+      for (const m of meshes(node)) g.add(add(new THREE.Mesh(m.geometry, finish(m.material))));
+      GEAR.push(g);
     } else for (const m of meshes(node)) parts.add(m.geometry.clone().applyMatrix4(m.matrixWorld), finish(m.material), [0, 0, 0]);
   }
+  // each oleo (piston, fork, wheel) rides inside its leg; both share the pivot as origin
+  for (const g of GEAR){ if (g.name.startsWith('koleo')){ GEAR.find(l => l.name === 'kleg' + g.name.slice(5)).add(g); g.position.set(0, 0, 0); } else ship.add(g); }
+  // braces: two links with a knee, from a fixed point in the bay to a lug on the strut; straight (locked) when the gear is
+  // down, folding up into the bay as it retracts. The nose has a pair either side, each main leg one from the inboard side.
+  const enamel = fin.get('Gear enamel') || mTitanium, pin = fin.get('Oleo chrome') || mChrome;
+  [['klegN', [0.24, 0.2, -5.9], [0, -0.75, 0], 0.48], ['klegN', [-0.24, 0.2, -5.9], [0, -0.75, 0], 0.48],
+   ['kleg1', [1.2, -0.15, 1.2], [0, -0.55, 0], 0.515], ['kleg-1', [-1.2, -0.15, 1.2], [0, -0.55, 0], 0.515]].forEach(([leg, A, B, L], i) => {
+    const b = new THREE.Group(); b.name = 'kbrace' + i; b.userData = { leg, A, B, L };
+    for (const r of [0.034, 0.03]) b.add(add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 10), enamel)));
+    b.add(add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 12), pin)));        // knee pin
+    ship.add(b);
+  });
   parts.finish(); ship.children.forEach(o => { if (o.isMesh && !o.name && o.renderOrder !== 4) add(o); });
 }
 // the moving parts of a ship (ours or a copy): nozzle petals open with thrust, rudders follow the yaw rate,
 // the igniter glows with the burn, and the canopy swings up while the pilot is outside
 const _pm = new THREE.Matrix4(), _pm2 = new THREE.Matrix4(), _pa = new THREE.Vector3();
 function shipRig(sh){
-  const P = { petals: [], rudders: [], canopy: sh.getObjectByName('canopy'), ign: null, th: 0, rud: 0, open: 0, ang: null };
+  const P = { petals: [], rudders: [], canopy: sh.getObjectByName('canopy'), ign: null, th: 0, rud: 0, open: 0, ang: null,
+    legs: [], doors: [], braces: [], comp: 0, gk: -1 };
   sh.traverse(o => { if (o.name.startsWith('kpetal')) P.petals.push(o); else if (o.name.startsWith('krudder')) P.rudders.push(o);
+    else if (o.name.startsWith('kleg')) P.legs.push(o); else if (o.name.startsWith('kdoor')) P.doors.push(o);
+    else if (o.name.startsWith('kbrace')) P.braces.push(o);
     else if (o.isMesh && o.material.name === 'Igniter ring') P.ign = o.material; });
+  for (const l of P.legs) l.userData.oleoObj = l.children.find(c => c.name.startsWith('koleo'));
+  for (const b of P.braces) b.userData.legObj = sh.getObjectByName(b.userData.leg);
   return P;
 }
-function animateRig(P, thrust, yawRate, open, dt){
+// landing gear sequence for gear = 0 (stowed) .. 1 (down and locked): the doors open first, the legs swing down, then
+// the main doors close behind them (the nose doors stay open round the leg). comp = oleo compression (m) when standing.
+const smooth01 = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+const _ba = new THREE.Vector3(), _bb = new THREE.Vector3(), _bk = new THREE.Vector3(), _bd = new THREE.Vector3(), _bu = new THREE.Vector3(), _bY = new THREE.Vector3(0, 1, 0);
+function placeLink(m, p, q){ _bd.subVectors(q, p); m.position.addVectors(p, q).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(_bY, _bd.normalize()); }
+function animateGear(P, g, comp, dt){
+  if (!P.legs.length) return;
+  P.comp += (comp - P.comp) * (1 - Math.exp(-dt * 6));
+  const key = g * 7 + P.comp; if (Math.abs(key - P.gk) < 1e-6) return; P.gk = key;
+  const sw = smooth01((g - 0.15) / 0.73), main = smooth01(g / 0.12) * (1 - smooth01((g - 0.9) / 0.1)), nose = smooth01(g / 0.12);
+  for (const l of P.legs){ const s = l.userData.side;
+    if (l.userData.nose) l.rotation.x = -(1 - sw) * Math.PI / 2; else l.rotation.z = -s * (1 - sw) * Math.PI / 2;
+    l.updateMatrix(); if (l.userData.oleoObj) l.userData.oleoObj.position.y = P.comp * sw; }
+  for (const d of P.doors){ const s = d.userData.side; d.rotation.z = d.userData.nose ? s * 1.48 * nose : -s * 1.66 * main; }
+  for (const b of P.braces){ const { A, B, L, legObj } = b.userData; if (!legObj) continue;
+    _ba.fromArray(A); _bb.fromArray(B).applyMatrix4(legObj.matrix);
+    const d = Math.min(_ba.distanceTo(_bb), 2 * L * 0.9999), h = Math.sqrt(L * L - d * d / 4);
+    _bd.subVectors(_bb, _ba).normalize(); _bu.copy(_bY).addScaledVector(_bd, -_bd.y).normalize();   // the knee folds upward, into the bay
+    _bk.addVectors(_ba, _bb).multiplyScalar(0.5).addScaledVector(_bu, h);
+    placeLink(b.children[0], _ba, _bk); placeLink(b.children[1], _bk, _bb);
+    b.children[2].position.copy(_bk); b.children[2].quaternion.setFromUnitVectors(_bY, _bu.cross(_bd).normalize()); }
+}
+function animateRig(P, thrust, yawRate, open, dt, gear = 1, comp = 0){
+  animateGear(P, gear, comp, dt);
   const k = 1 - Math.exp(-dt * 5);
   P.th += (thrust - P.th) * k; P.rud += (Math.max(-0.4, Math.min(0.4, -0.45 * yawRate)) - P.rud) * k;
   P.open += ((open ? 0.85 : 0) - P.open) * (1 - Math.exp(-dt * 1.6));
@@ -866,6 +1001,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyE' && !e.repeat){ if (A.on){ tryBoard(); return; } if (S.landed){ exitShip(); return; } }
   if (e.code === 'KeyL' && !e.repeat && A.on){ A.lamp = !A.lamp; }
+  if (e.code === 'KeyN' && !e.repeat){ SKY.labels = !SKY.labels; banner(SKY.labels ? 'PLANET NAMES ON' : 'PLANET NAMES OFF', 'N to switch', 1.4); }
   if (A.on) return;                                               // the ship's keys sleep while you walk
   if (e.code === 'KeyV' && !e.repeat){ S.assist = !S.assist; banner(S.assist ? 'FLIGHT ASSIST ON' : 'NEWTONIAN', S.assist ? 'holds position against gravity, damps drift' : 'momentum is yours: orbit, fall, coast', 2.2); }
   if (e.code === 'KeyG' && !e.repeat){ S.gearDown = !S.gearDown; }
@@ -912,7 +1048,7 @@ function marsTime(ms){
   return { Ls, dec, eot, mst, subE: ((360 - subW) % 360 + 360) % 360, W: ((176.630 + 350.89198226 * dt) % 360 + 360) % 360, dt };
 }
 let sunLon = 268, SUN_DEC = 11 * D2R;
-function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverride ?? MT.subE; SUN_DEC = MT.dec * D2R; orientStars(MT.W); }
+function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverride ?? MT.subE; SUN_DEC = MT.dec * D2R; orientStars(MT.W); updatePlanets(MT.dt); }
 const sunDir = () => { const l = sunLon * D2R; return [Math.cos(SUN_DEC) * Math.cos(l), Math.sin(SUN_DEC), -Math.cos(SUN_DEC) * Math.sin(l)]; };
 // local true solar time at an east longitude, as "hh:mm"
 const localTime = lonE => { const h = ((MT.mst - (360 - lonE) / 15 + MT.eot / 15) % 24 + 24) % 24; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'); };
@@ -1795,7 +1931,7 @@ function placeShadows(sd, lit){
   // (castShadow stays on, so materials never recompile; we only stop redrawing the maps when they can't matter)
   sunLight.shadow.autoUpdate = lit > 0;
   const range0 = placeCascade(sunLight, focus, SH.near, sd); sunLight.shadow.bias = -0.03 / range0;   // ~3 cm, in depth units
-  U.uM0.value.copy(sunLight.shadow.matrix); U.uTx.value.x = 1 / 2048; U.uBias.value.x = (2 * SH.near / 2048) / range0;
+  U.uM0.value.copy(sunLight.shadow.matrix); U.uTx.value.x = 1 / 2048; U.uBias.value.x = (2 * SH.near / 2048) / range0; U.uNO.value.x = 1.5 * 2 * SH.near / 2048;
   U.tSh0.value = sunLight.shadow.map ? sunLight.shadow.map.texture : null;
   U.uShOn.value.x = lit > 0 && (onFoot || agl < 3000) && U.tSh0.value ? 1 : 0;
   // far cascade: the land for a few to a hundred-odd km round the point under the camera
@@ -1811,7 +1947,7 @@ function placeShadows(sd, lit){
     }
     // the map was drawn from where the camera was then: shift today's camera-relative positions back into that frame
     _tm.makeTranslation(camPos[0] - SH.farCam[0], camPos[1] - SH.farCam[1], camPos[2] - SH.farCam[2]);
-    U.uM1.value.multiplyMatrices(SH.farMat, _tm); U.uTx.value.y = 1 / 2048; U.uBias.value.y = (2 * SH.far / 2048) / (SH.farRange || 1);
+    U.uM1.value.multiplyMatrices(SH.farMat, _tm); U.uTx.value.y = 1 / 2048; U.uBias.value.y = (2 * SH.far / 2048) / (SH.farRange || 1); U.uNO.value.y = 1.5 * 2 * SH.far / 2048;
     U.tSh1.value = farSun.shadow.map ? farSun.shadow.map.texture : null;
   }
   U.uShOn.value.y = farUse && U.tSh1.value ? 1 : 0;
@@ -1893,7 +2029,7 @@ function run(dt){
   const th = S.thrust, flick = 0.9 + Math.random() * 0.2;
   plume.scale.set(1, Math.max(0.01, (2 + th * 9) * flick), 1); plume.position.z = 9.36 + (1 + th * 4.5) * flick; plume.visible = th > 0.02;
   plumeCore.scale.set(1, Math.max(0.01, (1 + th * 4) * flick), 1); plumeCore.position.z = 9.36 + (0.5 + th * 2) * flick; plumeCore.visible = th > 0.02;
-  animateRig(rig, th, S.w.y, A.on, dt);
+  animateRig(rig, th, S.w.y, A.on, dt, S.gear, S.landed ? 0.08 : 0);
   strobe.visible = (performance.now() % 1300) < 90;                  // anti-collision strobe on the tall fin
   // entry: glow and plasma grow with heating; the trail points back along the velocity
   { const hgl = Math.min(1, Math.max(0, (S.heat - 0.12) / 0.9)) * (S.crashed ? 0 : 1), sp = v3.len(S.vel);
@@ -1920,7 +2056,7 @@ function run(dt){
     const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.35 : 1.5)); }
   { const cu = v3.norm(camPos), cmu = v3.dot(cu, sd), calt = v3.len(camPos) - R;
     const daylit = Math.min(1, Math.max(0, (cmu + 0.12) / 0.2)), inAir = Math.min(1, Math.max(0, 1 - calt / 150000));
-    starMat.opacity = 1 - daylit * (0.35 + 0.63 * inAir); }
+    starMat.opacity = 1 - daylit * (0.35 + 0.63 * inAir); SKY.fade = 1 - daylit * (0.2 + 0.62 * inAir); }
   hemi.position.set(up[0], up[1], up[2]);
   // terrain
   drawn = 0; nodesLive = 0; const camR = v3.len(camPos);
@@ -1929,6 +2065,7 @@ function run(dt){
   pump();
   terrMat.uniforms.uSplitK.value += (Math.max(0.4, SPLIT - 0.7) - terrMat.uniforms.uSplitK.value) * Math.min(1, dt * 2);
   drawPrints(); rocksUpdate(dt); artifactsUpdate(dt); dustUpdate(dt); moonsUpdate(); netUpdate(dt);
+  skyLabels(SKY.fade ?? 1);
   renderer.render(scene, camera); bloom();
   if ((hudT += dt) > 0.1){ hudT = 0; hud(); }
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
@@ -2039,7 +2176,7 @@ function netUpdate(dt){
     const fl = 0.9 + Math.random() * 0.2; o.plume.visible = o.plumeCore.visible = s.th > 0.02;
     o.plume.scale.set(1, Math.max(0.01, (2 + s.th * 9) * fl), 1); o.plume.position.z = 9.36 + (1 + s.th * 4.5) * fl;
     o.plumeCore.scale.set(1, Math.max(0.01, (1 + s.th * 4) * fl), 1); o.plumeCore.position.z = 9.36 + (0.5 + s.th * 2) * fl;
-    animateRig(o.rig, s.th, s.w || 0, s.m, dt); o.glow.color.setRGB(0.35 + s.th * 0.65, 0.55 + s.th * 0.4, 0.8 + s.th * 0.2);
+    animateRig(o.rig, s.th, s.w || 0, s.m, dt, s.g, s.m ? 0.08 : 0); o.glow.color.setRGB(0.35 + s.th * 0.65, 0.55 + s.th * 0.4, 0.8 + s.th * 0.2);
     // the astronaut, when they are out walking
     let tagAt = v3.add(o.p, v3.mul(v3.norm(o.p), 7));
     o.as.visible = !!(s.m && s.ap); o.pilot.visible = !s.m;
@@ -2089,7 +2226,7 @@ camQ.copy(S.q);
 requestAnimationFrame(frame);
 // opened from the solar-system page (in its frame): offer the way back
 if (window.parent !== window){ const b = $('bSpace'); b.hidden = false; b.onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); window.parent.postMessage({ type: 'mars-exit' }, '*'); }; }
-window.__mx = { net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
+window.__mx = { SKY, starGroup, net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
 </script>
 </body>
 </html>

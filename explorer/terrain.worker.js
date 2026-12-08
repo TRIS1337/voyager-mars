@@ -127,8 +127,9 @@ function ripples(px, py, pz, s, field){
 }
 // dune fields: dark basaltic sand gathered in low ground (northern plains, crater and canyon floors), 0..1
 function duneField(px, py, pz, h0){
-  const n = vnoise3(px / 26000, py / 26000, pz / 26000, 61) + 0.5 * vnoise3(px / 9000, py / 9000, pz / 9000, 62);
-  const low = Math.min(1, Math.max(0, (1000 - h0) / 5000)), t = Math.min(1, Math.max(0, (n + 0.25 * low - 0.33) / 0.12));
+  // fewer, larger fields (tens of km), not a leopard pattern
+  const n = vnoise3(px / 60000, py / 60000, pz / 60000, 61) + 0.45 * vnoise3(px / 18000, py / 18000, pz / 18000, 62);
+  const low = Math.min(1, Math.max(0, (1000 - h0) / 5000)), t = Math.min(1, Math.max(0, (n + 0.25 * low - 0.36) / 0.1));
   return t * t * (3 - 2 * t);
 }
 // transverse dunes across a steady wind: a long gentle windward slope and a short steep slip face (~30°),
