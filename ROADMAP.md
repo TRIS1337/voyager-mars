@@ -49,16 +49,31 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [x] A13 Surface check (8 Dec 2026): heights at the four rover landing sites, Olympus summit and the Hellas low point
       match published MOLA values within a few metres (numbers in README). Idea: 32 px/deg global data (needs ~4x the
       worker memory) for finer real relief between the six high-res sites.
-- [ ] A5 X = match velocity with the nearest body (keep a separate brake), gamepad support.
-- [ ] A6 Terrain exaggeration slider (starts at 1x): scale heights in the worker, rebuild chunks on change.
-- [ ] A7 Geomorphing between detail levels (blend vertex heights by distance) so detail never pops.
-- [ ] A8 Bloom on the Sun and bright surfaces (cheap: one downsampled blur pass).
-- [ ] A9 Dunes (dark sand fields in low ground) and layered cliffs (strata bands on steep slopes) in the terrain shader.
-- [ ] A10 One-minute automated test: random fly, land, walk; report frame times; check no NaN/console errors.
-      (Partial, 8 Dec: 500 random flight frames + landing + 600 walking frames, no NaN, no console errors,
+- [x] A5 (8 Dec 2026) X = match velocity with the nearest body (Mars, Phobos or Deimos, which now carry orbital velocities;
+      with flight assist it then holds station by that moon), Z = plain brake. Gamepad (standard mapping) in the ship and
+      on foot, mapped in README. Not tested with a physical pad (none here); the code path is exercised with no errors.
+- [x] A14 F glides between chase and cockpit (and third person and helmet) in 0.6 s: both poses are computed, position
+      lerped, rotation slerped, FOV eased 62°→72°; the pilot and the canopy hoop hide only near the end.
+- [x] A6 Terrain height slider (1×-4×, starts at 1× "true"). Each quadtree is built for one exaggeration (sent with every
+      chunk request, so there are no races); the old planet stays on screen until the new six faces arrive (~1.4 s), then
+      the ship and astronaut are lifted by the same factor and the rocks are rebuilt.
+- [x] A7 Geomorphing: the worker also computes each chunk's parent and grandparent surface at its vertices (along the
+      shared index's diagonal); the vertex shader slides toward them with distance, timed so a chunk is exactly its
+      parent's shape when the quadtree swaps (split threshold minus the bounding radius). ~30% more worker time per chunk.
+- [x] A8 Bloom: copy the finished frame, bright pass at 1/4 size, blur, second level at 1/8, add back (strength 0.35).
+      B toggles. Side effect: the canvas is opaque, so page screenshots (toDataURL) now show the sky too.
+- [x] A9 Dune fields (dark basaltic sand, transverse dunes ~190 m apart, 6-20 m high, 30° slip faces, zero mean so the
+      MOLA mean stays true; fewer rocks on them) and layered cliffs (120 m and 8 m beds by true elevation on slopes > ~20°).
+      Idea: place dunes by local depressions (crater floors) instead of absolute elevation; barchans at field edges.
+- [x] A10 One-minute automated test (8 Dec 2026, live site, real Chrome, AMD Radeon 740M integrated, after all of A5-A9):
+      20 s random flying (with view switches and X), landing at Jezero, 30 s walking/running/jumping (helmet view on and
+      off). 2,797 frames in ~62 s (~45 fps): median 20.8 ms, p90 34.7 ms, p99 54.8 ms, one 292 ms hitch (the scripted
+      teleport to the ground). Flying median 14 ms; walking median 20.9 ms (was 24 ms before). No NaN, no console errors.
+      Dynamic resolution settled at 0.5x on this GPU.
+      (Earlier, 8 Dec: 500 random flight frames + landing + 600 walking frames, no NaN, no console errors,
       simulation 1.0-1.4 ms per frame. Real Chrome on an AMD Radeon 740M (integrated), live site, on foot:
       before 57 ms/frame (17 fps, 610 chunks); after the adaptive terrain detail ("lod" on the HUD) 24 ms median,
-      31 ms p90 (~42 fps, 333 chunks, lod 1.3, 0.5x resolution). Still to do: the scripted one-minute run.)
+      31 ms p90 (~42 fps, 333 chunks, lod 1.3, 0.5x resolution).)
       Next performance ideas: merge the skirt draw into the chunk, cheaper rock shadows, a "low" preset.
       Test tip: the in-app preview throttles hidden tabs; drive frames with `__mx.run(1/60)` from the console.
 
@@ -66,7 +81,10 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [ ] B1 One engine for both views: the explorer's Float64 floating-origin renderer draws the solar system too
       (planets as lit impostor sprites when small, spheres when large), so you can leave Mars in the ship.
 - [ ] B2 Fast-travel drive: speed scales with distance to the nearest body, drops in gravity wells and air.
-- [ ] B3 Target list (planets, moons, Voyager 1, probes): distance and time-to-target on the HUD, autopilot.
+- [ ] B3 Target list (planets, moons, Voyager 1, probes): distance and time-to-target on the HUD and cockpit screens,
+      speed relative to the nearest body, autopilot.
+- [ ] B5 Thin glowing atmosphere rim on bodies seen from space; other bodies drawn as lit impostors (colour + phase)
+      when small on screen, real spheres when large.
 - [ ] B4 Generic planet module: any body with a heightmap gets the same quadtree (Mars code becomes "Body").
 
 ## Later (phase C: Earth and the Moon)
