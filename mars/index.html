@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mars Surface Explorer</title>
+<meta name="claude:search" content="Walk on Mars in 3D. Real NASA MOLA laser-altimeter (lidar) elevation of Gale Crater, Jezero Crater, Olympus Mons, Valles Marineris, Noctis Labyrinthus and Gusev Crater, plus the whole planet at lower resolution, with generated small craters, ripples and rocks, the real sun position from the Mars24 algorithm, a dusty Martian sky, stars and Earth. Drop from orbit, walk and jump in Mars gravity, or fly a drone.">
+<style>
+:root{--bg:rgba(20,13,10,.74);--fg:#f4e7db;--mut:#c4ab99;--acc:#ff9b5e;--line:rgba(255,205,170,.17)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--fg);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.panel{position:fixed;background:var(--bg);border:1px solid var(--line);border-radius:10px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+[hidden]{display:none!important}
+h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
+.sub{color:var(--mut)}.mut{color:var(--mut)}.sm{font-size:12px}
+button,select{font:inherit;color:var(--fg);background:rgba(255,190,150,.08);border:1px solid var(--line);border-radius:7px;padding:5px 9px;cursor:pointer}
+button:hover,select:hover{background:rgba(255,170,120,.18)}
+button.on{background:rgba(255,155,94,.3);border-color:rgba(255,155,94,.6)}
+select option{background:#2a1a12}
+#gHead{z-index:2;left:14px;top:14px;padding:12px 14px;max-width:min(370px,calc(100vw - 28px))}
+#gTime{margin-top:6px;font-size:12px}
+#gList{z-index:2;left:14px;top:132px;padding:10px;width:270px;max-height:calc(100vh - 150px);overflow:auto}
+#gList .hd{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:4px 2px 6px}
+#gList .hd+div{margin-bottom:8px}
+.site{display:block;width:100%;text-align:left;margin:0 0 5px;padding:6px 9px}
+.site b{display:block;font-weight:600}.site span{font-size:11.5px;color:var(--mut)}
+.feat{display:inline-block;margin:0 4px 5px 0;padding:3px 8px;font-size:12px}
+#gHover{left:50%;bottom:14px;transform:translateX(-50%);padding:6px 12px;white-space:nowrap}
+#pop{padding:10px 12px;min-width:200px;z-index:5}
+#pop button{margin-top:8px;width:100%;background:rgba(255,155,94,.3)}
+.mk{position:fixed;transform:translate(-6px,-6px);pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;text-shadow:0 1px 3px #000,0 0 6px #000}
+.mk i{width:12px;height:12px;border-radius:50%;border:2px solid var(--acc);background:rgba(255,155,94,.35);flex:none}
+.mk.f i{width:8px;height:8px;border-color:#e8d2c0;background:none;margin:2px}
+.mk.f{font-size:11px;color:#e8d2c0}
+#hud{left:12px;top:12px;padding:10px 13px;min-width:250px;max-width:calc(100vw - 24px)}
+#hud .t{font-weight:650;font-size:15px}#hud .row{font-size:12.5px}
+#mini{right:12px;top:12px;width:180px;height:180px}
+#bar{left:12px;right:12px;bottom:12px;margin:0 auto;width:fit-content;max-width:calc(100vw - 24px);padding:7px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+#bar label{display:flex;align-items:center;gap:6px;color:var(--mut)}
+#tSl{width:150px;accent-color:var(--acc)}
+#tTxt{min-width:42px;font-variant-numeric:tabular-nums}
+#help{left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 20px;max-width:min(430px,calc(100vw - 24px));text-align:center;pointer-events:none;transition:opacity .6s}
+#help kbd{display:inline-block;padding:0 5px;border:1px solid var(--line);border-radius:4px;background:rgba(255,255,255,.06);font:12px ui-monospace,monospace}
+#info{left:50%;top:50%;transform:translate(-50%,-50%);padding:18px 20px;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;z-index:8;-webkit-user-select:text;user-select:text}
+#info h2{margin:0 0 8px;font-size:17px}#info p{margin:0 0 9px}#info a{color:var(--acc)}
+#info .x{position:absolute;right:10px;top:10px}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:6}
+#load{left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 18px;z-index:7}
+#err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:9}
+.lbl{position:fixed;font-size:12px;color:#cfe0ff;text-shadow:0 1px 3px #000;pointer-events:none;transform:translate(8px,-50%)}
+#joy{position:fixed;left:24px;bottom:84px;width:120px;height:120px;border-radius:50%;border:1px solid var(--line);background:rgba(20,13,10,.35);display:none;touch-action:none}
+#knob{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(255,170,120,.35)}
+#xh{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(255,240,230,.55);pointer-events:none}
+@media (max-width:700px){#gList{top:auto;bottom:54px;max-height:32vh;width:calc(100vw - 28px)}#mini{width:120px;height:120px}#hud{font-size:12px;min-width:0;max-width:calc(100vw - 150px)}#gHead h1{font-size:17px}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="gUI">
+ <div class="panel" id="gHead"><h1>Mars</h1><div class="sub">Pick a place to land and walk on terrain measured by NASA's MOLA laser altimeter (lidar).</div><div id="gTime" class="mut"></div></div>
+ <div class="panel" id="gList"><button id="bSpace" hidden style="width:100%;margin-bottom:10px">⟵ Back to the Solar System</button><div class="hd">Landing sites · 463 m lidar grid</div><div id="siteBtns"></div><div class="hd">More places · 3.7 km lidar grid</div><div id="featBtns"></div><div class="mut sm">Or click anywhere on the globe. Drag to turn it, scroll to zoom.</div></div>
+ <div id="gHover" class="panel sm" hidden></div>
+ <div id="pop" class="panel" hidden></div>
+ <div id="mks"></div>
+</div>
+<div id="sUI" hidden>
+ <div class="panel" id="hud"></div>
+ <canvas id="mini" class="panel" width="360" height="360"></canvas>
+ <div id="xh"></div>
+ <div class="panel" id="bar">
+  <button id="bOrbit" title="Back to orbit (M)">⟵ Orbit</button>
+  <button id="bMode" title="Toggle walking / drone flight (F)">Walking</button>
+  <button id="bLamp" title="Helmet lamp (L)">Lamp</button>
+  <label title="Local true solar time">Time <input id="tSl" type="range" min="0" max="24" step="0.05"></label><span id="tTxt"></span>
+  <select id="tSpd" title="Time speed"><option value="1">Real time</option><option value="60">×60</option><option value="600">×600</option><option value="3000">×3000</option></select>
+  <button id="bNow" title="Back to the current time on Mars">Now</button>
+  <select id="dust" title="Atmospheric dust (optical depth τ)"><option value="0.35">Clear sky</option><option value="0.6" selected>Typical dust</option><option value="1.3">Dusty</option><option value="4">Dust storm</option></select>
+  <button id="bInfo" title="About the data (I)">About</button>
+ </div>
+ <div id="help" class="panel"><b>You're on Mars</b><br><span class="mut">Click the view to steer with the mouse (Esc frees it), or drag.</span><br><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump (3.71 m/s² gravity)<br><kbd>F</kbd> drone flight · <kbd>Space</kbd>/<kbd>C</kbd> up/down · scroll to zoom<br><kbd>L</kbd> lamp · <kbd>M</kbd> orbit · <kbd>H</kbd> this help</div>
+ <div id="joy"><div id="knob"></div></div>
+ <div id="earthLbl" class="lbl" hidden>Earth</div>
+</div>
+<div id="info" class="panel" hidden>
+ <button class="x" id="infoX">✕</button>
+ <h2>What you are looking at</h2>
+ <p><b>Real terrain.</b> Elevation comes from the Mars Orbiter Laser Altimeter (MOLA), the lidar on NASA's Mars Global Surveyor, which fired about 600 million laser pulses at Mars from 1997 to 2001. Around the six landing sites the model uses the 128 pixels-per-degree grid (463 m per sample, a 474 km square around you). Everywhere else it uses the 16 pixels-per-degree grid (3.7 km per sample). Heights are relative to the Mars areoid (its "sea level"). Gale's Mount Sharp, Jezero's rim, the Olympus Mons caldera cliffs and the Valles Marineris walls are all measured, not drawn.</p>
+ <p><b>Generated detail.</b> Anything smaller than the lidar grid is procedural: small impact craters (sizes and depths follow fresh Martian simple craters, depth ≈ 0.2 × diameter), fractal roughness, wind ripples and the rocks. They look like Mars but are not a map of the real small craters or boulders at that spot. Surface colour comes from a global Mars colour map (Solar System Scope, CC BY 4.0) plus generated dust, sand and rock patches.</p>
+ <p><b>Sky and light.</b> The sun is placed using NASA GISS's Mars24 algorithm (Allison &amp; McEwen 2000) for the real current time, shown as local true solar time. Its disc is 0.35° wide, two-thirds of what we see from Earth. The sky model is approximate: butterscotch by day, with a blue glow around the sun at sunset because Martian dust scatters blue light forward. Stars come from a bright-star catalogue, and Earth's position from JPL orbital elements and the IAU Mars rotation model. Air pressure is estimated from elevation (6.1 hPa at datum, 11 km scale height).</p>
+ <p><b>Simplifications.</b> The planet's curvature is included, but the map uses a flat east–north grid around the landing point, so things a few hundred kilometres away are slightly stretched. Lighting uses soft terrain shadows and no rock shadows. Phobos and Deimos are not shown.</p>
+ <p class="mut sm">Data: MGS MOLA Mission Experiment Gridded Data Records (MEGDR), NASA PDS Geosciences Node. Renderer: three.js.</p>
+</div>
+<div id="fade"></div>
+<div id="load" class="panel">Loading Mars…</div>
+<div id="err" class="panel"><div><b>WebGL 2 is not available.</b><br><span class="mut">This page needs a browser with WebGL 2 and GPU acceleration turned on.</span></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180, R2D = 180 / Math.PI, RM = 3396000, G_MARS = 3.711;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const fmt = (x, d = 0) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const latS = v => Math.abs(v).toFixed(3) + '°' + (v >= 0 ? 'N' : 'S');
+const lonS = v => { v = ((v % 360) + 360) % 360; return v.toFixed(3) + '°E'; };
+
+// ---------- places ----------
+const SITES = {
+ gale: { name: 'Gale Crater', sub: 'Curiosity landing site', head: 140, note: 'Mount Sharp (Aeolis Mons) rises 5 km above the crater floor, about 38 km to the south-east.' },
+ jezero: { name: 'Jezero Crater', sub: 'Perseverance landing site', head: 285, note: 'A lake filled this 45 km crater about 3.5 billion years ago; its river delta lies just to the west.' },
+ olympus: { name: 'Olympus Mons', sub: 'Summit caldera, ~21 km up', head: 135, note: 'The tallest volcano in the Solar System. Up here the air is about a tenth as thick as in the lowlands.' },
+ valles: { name: 'Valles Marineris', sub: 'Melas / Candor Chasma', head: 90, note: 'A canyon system 4,000 km long and up to 7 km deep.' },
+ noctis: { name: 'Noctis Labyrinthus', sub: 'Labyrinth of the Night', head: 90, note: 'A maze of fault valleys at the western head of Valles Marineris.' },
+ gusev: { name: 'Gusev Crater', sub: 'Spirit landing site', head: 115, note: 'Spirit drove to the Columbia Hills, about 3 km east-south-east of here.' },
+};
+const FEATS = [['Hellas Planitia', -42.4, 70.5], ['Argyre Planitia', -49.7, 316.0], ['Utopia Planitia', 46.7, 117.5], ['Elysium Mons', 25.0, 147.2], ['Arsia Mons', -8.3, 239.9], ['Pavonis Mons', 1.5, 247.0], ['Ascraeus Mons', 11.9, 255.9], ['Syrtis Major', 8.4, 69.5], ['Acidalia Planitia', 46.7, 337.0], ['Meridiani Planum', -1.95, 354.47], ['Tharsis Montes plain', 6.0, 236.0], ['Isidis Planitia', 12.9, 87.0]];
+
+// ---------- bright-star catalogue: [name, RA h, Dec °, V mag, B−V] ----------
+const STARS=[['Sirius',6.7525,-16.716,-1.46,0],['Canopus',6.3992,-52.696,-.74,.15],['Arcturus',14.261,19.182,-.05,1.23],['Vega',18.6156,38.784,.03,0],['Capella',5.2782,45.998,.08,.8],['Rigel',5.2423,-8.202,.13,-.03],['Procyon',7.655,5.225,.34,.42],['Achernar',1.6286,-57.237,.46,-.16],['Betelgeuse',5.9195,7.407,.5,1.85],['Hadar',14.0637,-60.373,.61,-.23],['Altair',19.8464,8.868,.76,.22],['Acrux',12.4433,-63.099,.76,-.24],['Aldebaran',4.5987,16.509,.86,1.54],['Antares',16.4901,-26.432,.96,1.83],['Spica',13.4199,-11.161,.97,-.23],['Pollux',7.7553,28.026,1.14,1],['Fomalhaut',22.9608,-29.622,1.16,.09],['Deneb',20.6905,45.28,1.25,.09],['Mimosa',12.7954,-59.689,1.25,-.23],['Regulus',10.1395,11.967,1.35,-.11],['Adhara',6.9771,-28.972,1.5,-.21],['Castor',7.5767,31.888,1.58,.03],['Shaula',17.5601,-37.104,1.62,-.22],['Gacrux',12.5194,-57.113,1.63,1.59],['Bellatrix',5.4189,6.35,1.64,-.22],['Elnath',5.4382,28.608,1.65,-.13],['Miaplacidus',9.22,-69.717,1.67,.07],['Alnilam',5.6036,-1.202,1.69,-.18],['Alnair',22.1372,-46.961,1.73,-.13],['Alnitak',5.6793,-1.943,1.74,-.21],['Alioth',12.9005,55.96,1.76,-.02],['Dubhe',11.0621,61.751,1.79,1.07],['Mirfak',3.4054,49.861,1.79,.48],['Wezen',7.1399,-26.393,1.83,.68],['Regor',8.1589,-47.337,1.83,-.15],['Sargas',17.6219,-42.998,1.86,.4],['Kaus Australis',18.4029,-34.385,1.85,-.03],['Avior',8.3752,-59.51,1.86,1.28],['Alkaid',13.7923,49.313,1.85,-.19],['Menkalinan',5.9921,44.948,1.9,.08],['Atria',16.8111,-69.028,1.91,1.44],['Alhena',6.6285,16.399,1.93,0],['Peacock',20.4275,-56.735,1.94,-.2],['Polaris',2.5303,89.264,1.98,.6],['Mirzam',6.3783,-17.956,1.98,-.23],['Alphard',9.4598,-8.659,1.98,1.44],['Hamal',2.1196,23.462,2,1.15],['Algieba',10.3329,19.842,2.08,1.15],['Nunki',18.9211,-26.297,2.05,-.13],['Rasalhague',17.5822,12.56,2.08,.15],['Kochab',14.8451,74.155,2.08,1.47],['Saiph',5.7959,-9.67,2.09,-.18],['Alpheratz',.1398,29.091,2.06,-.11],['Mirach',1.1622,35.621,2.05,1.58],['Menkent',14.1114,-36.37,2.06,1.01],['Almach',2.065,42.33,2.1,1.37],['Diphda',.7265,-17.987,2.04,1.02],['Algol',3.1361,40.956,2.12,-.05],['Denebola',11.8177,14.572,2.14,.09],['Naos',8.0597,-40.003,2.25,-.27],['Aspidiske',9.2848,-59.275,2.21,.18],['Suhail',9.1333,-43.433,2.21,1.66],['Alphecca',15.5781,26.715,2.22,.03],['Mizar',13.3988,54.925,2.23,.02],['Sadr',20.3705,40.257,2.23,.67],['Mintaka',5.5334,-.299,2.23,-.22],['Schedar',.6751,56.537,2.24,1.17],['Eltanin',17.9434,51.489,2.24,1.52],['Dschubba',16.0056,-22.622,2.29,-.12],['Larawag',16.8361,-34.293,2.29,1.15],['Caph',.153,59.15,2.28,.34],['Izar',14.7498,27.074,2.37,.97],['Merak',11.0307,56.382,2.37,-.02],['Enif',21.7364,9.875,2.39,1.52],['Ankaa',.4381,-42.306,2.4,1.09],['Scheat',23.0629,28.083,2.42,1.67],['Sabik',17.173,-15.725,2.43,.06],['Phecda',11.8972,53.695,2.44,.04],['Gamma Cas',.9451,60.717,2.47,-.15],['Gienah',20.7702,33.97,2.48,1.03],['Markab',23.0794,15.205,2.49,-.04],['Menkar',3.038,4.09,2.53,1.64],['Arneb',5.5455,-17.822,2.58,.21],['Gienah Corvi',12.2634,-17.542,2.58,-.11],['Ascella',19.0435,-29.88,2.6,.08],['Zubeneschamali',15.2834,-9.383,2.61,-.11],['Graffias',16.0906,-19.806,2.62,-.07],['Unukalhai',15.7378,6.426,2.63,1.17],['Kraz',12.5734,-23.397,2.65,.89],['Phact',5.6609,-34.074,2.65,-.12],['Ruchbah',1.4302,60.235,2.68,.13],['Muphrid',13.9114,18.398,2.68,.58],['Lesath',17.5127,-37.296,2.7,-.22],['Kaus Media',18.3499,-29.828,2.7,1.38],['Tarazed',19.771,10.613,2.72,1.51],['Porrima',12.6943,-1.449,2.74,.36],['Zubenelgenubi',14.848,-16.042,2.75,.15],['Kornephoros',16.5037,21.49,2.78,.94],['Kaus Borealis',18.4662,-25.422,2.81,1.04],['Vindemiatrix',13.0363,10.959,2.83,.94],['Algenib',.2206,15.184,2.83,-.23],['Delta Cygni',19.7496,45.131,2.87,-.03],['Alcyone',3.7914,24.105,2.87,-.09],['Tejat',6.3827,22.514,2.88,1.64],['Algorab',12.4977,-16.515,2.94,-.01],['Albireo',19.512,27.96,3.05,1.13],['Megrez',12.2571,57.033,3.31,.08],['Segin',1.9066,63.67,3.37,-.15],['Rasalgethi',17.2441,14.39,3.48,1.16]];
+
+// ---------- ephemeris ----------
+const J2000 = 2451545.0;
+const STD = { emb: [1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0, 0],
+ mars: [1.52371034, 0.00001847, 0.09339410, 0.00007882, 1.84969142, -0.00813131, -4.55343205, 19140.30268499, -23.94362959, 0.44441088, 49.55953891, -0.29257343] };
+function helio(p, jd) { // heliocentric ecliptic J2000, AU
+ const T = (jd - J2000) / 36525, g = i => p[i] + p[i + 1] * T;
+ const a = g(0), e = g(2), I = g(4) * D2R, vp = g(8), Od = g(10), O = Od * D2R, w = (vp - Od) * D2R;
+ let M = ((g(6) - vp) % 360) * D2R, E = M; for (let k = 0; k < 8; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+ const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+ const cw = Math.cos(w), sw = Math.sin(w), co = Math.cos(O), so = Math.sin(O), ci = Math.cos(I), si = Math.sin(I);
+ return [(cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp, (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp, sw * si * xp + cw * si * yp];
+}
+const EPS = 23.4392911 * D2R;
+const ecl2eq = v => [v[0], v[1] * Math.cos(EPS) - v[2] * Math.sin(EPS), v[1] * Math.sin(EPS) + v[2] * Math.cos(EPS)];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const radec = (ra, de) => [Math.cos(de) * Math.cos(ra), Math.cos(de) * Math.sin(ra), Math.sin(de)];
+// Mars body frame (IAU 2009) in ICRF: X prime meridian, Y 90°E, P north pole
+function marsFrame(jd) {
+ const d = jd - J2000, T = d / 36525;
+ const a0 = (317.68143 - 0.1061 * T) * D2R, d0 = (52.88650 - 0.0609 * T) * D2R, W = ((176.630 + 350.89198226 * d) % 360) * D2R;
+ const P = radec(a0, d0), N = [-Math.sin(a0), Math.cos(a0), 0], Q = cross(P, N);
+ const X = [0, 1, 2].map(i => N[i] * Math.cos(W) + Q[i] * Math.sin(W)), Y = cross(P, X);
+ return { X, Y, P };
+}
+// Mars24 (Allison & McEwen 2000): Ls, equation of time, Mars Sol Date, mean solar time at the prime meridian
+function mars24(ms) {
+ const jdtt = ms / 86400000 + 2440587.5 + 69.184 / 86400, dt = jdtt - J2000;
+ const M = (19.3871 + 0.52402073 * dt) * D2R, aF = 270.3871 + 0.524038496 * dt;
+ const A = [0.0071, 0.0057, 0.0039, 0.0037, 0.0021, 0.0020, 0.0018], ta = [2.2353, 2.7543, 1.1177, 15.7866, 2.1354, 2.4694, 32.8493], ph = [49.409, 168.173, 191.837, 21.736, 15.704, 95.528, 49.095];
+ let pbs = 0; for (let i = 0; i < 7; i++) pbs += A[i] * Math.cos((0.985626 * dt / ta[i] + ph[i]) * D2R);
+ const eoc = (10.691 + 3e-7 * dt) * Math.sin(M) + 0.623 * Math.sin(2 * M) + 0.050 * Math.sin(3 * M) + 0.005 * Math.sin(4 * M) + 0.0005 * Math.sin(5 * M) + pbs;
+ const Ls = (((aF + eoc) % 360) + 360) % 360, L = Ls * D2R;
+ const eot = 2.861 * Math.sin(2 * L) - 0.071 * Math.sin(4 * L) + 0.002 * Math.sin(6 * L) - eoc;
+ const msd = (jdtt - 2451549.5) / 1.0274912517 + 44796.0 - 0.0009626;
+ const mst = (((msd % 1) + 1) % 1) * 24;
+ const rh = 1.52367934 * (1.00436 - 0.09309 * Math.cos(M) - 0.004336 * Math.cos(2 * M) - 0.00031 * Math.cos(3 * M) - 0.00003 * Math.cos(4 * M));
+ let yrs = (jdtt - 2435208.5) / 686.9726, my = 1 + Math.floor(yrs); const fr = yrs - Math.floor(yrs);
+ if (fr < 0.15 && Ls > 300) my--; if (fr > 0.85 && Ls < 60) my++;
+ return { Ls, eot, msd, mst, rh, my, jd: jdtt };
+}
+const ltst = (m, lonE) => ((m.mst + lonE / 15 + m.eot / 15) % 24 + 24) % 24;
+const season = Ls => ['northern spring', 'northern summer', 'northern autumn', 'northern winter'][Math.floor(Ls / 90) % 4];
+const hhmm = h => { const t = Math.floor(h * 60 + 0.5) % 1440; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+// sky geometry for a place: sun and Earth directions + ICRF→local matrix (local x east, y up, z south)
+function skyAt(ms, latD, lonE) {
+ const jd = ms / 86400000 + 2440587.5 + 69.184 / 86400, F = marsFrame(jd);
+ const ma = helio(STD.mars, jd), ea = helio(STD.emb, jd);
+ const sunEq = ecl2eq([-ma[0], -ma[1], -ma[2]]), earEq = ecl2eq([ea[0] - ma[0], ea[1] - ma[1], ea[2] - ma[2]]);
+ const f = latD * D2R, l = lonE * D2R, cf = Math.cos(f), sf = Math.sin(f), cl = Math.cos(l), sl = Math.sin(l);
+ const rad = [0, 1, 2].map(i => cl * F.X[i] + sl * F.Y[i]);
+ const U = [0, 1, 2].map(i => cf * rad[i] + sf * F.P[i]), E = [0, 1, 2].map(i => -sl * F.X[i] + cl * F.Y[i]), Nn = [0, 1, 2].map(i => cf * F.P[i] - sf * rad[i]);
+ const loc = v => { const n = Math.hypot(...v); return new THREE.Vector3(dot(v, E) / n, dot(v, U) / n, -dot(v, Nn) / n); };
+ const m = new THREE.Matrix4().set(E[0], E[1], E[2], 0, U[0], U[1], U[2], 0, -Nn[0], -Nn[1], -Nn[2], 0, 0, 0, 0, 1);
+ const sb = [dot(sunEq, F.X), dot(sunEq, F.Y), dot(sunEq, F.P)], sn = Math.hypot(...sb);
+ return { sun: loc(sunEq), earth: loc(earEq), earthDist: Math.hypot(...earEq), mat: m, F, sunBody: new THREE.Vector3(sb[0] / sn, sb[2] / sn, -sb[1] / sn) };
+}
+
+// ---------- data ----------
+const binCache = new Map();
+function getBin(url) {
+ // heightmaps ship as lossless RGB PNGs: elevation + 32768 = R*256 + G
+ url = url.replace(/\.bin$/, '.png');
+ if (!binCache.has(url)) binCache.set(url, fetch(url).then(r => { if (!r.ok) throw new Error(url + ' HTTP ' + r.status); return r.blob(); })
+  .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))
+  .then(bm => {
+   const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0); bm.close();
+   const d = g.getImageData(0, 0, c.width, c.height).data, out = new Int16Array(c.width * c.height);
+   for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = d[j] * 256 + d[j + 1] - 32768;
+   return out;
+  }));
+ return binCache.get(url);
+}
+let meta, global4, albImg;
+// layers: {d:Float32Array,w,h,lonC,latC,ppd} + affine (ax,bx,az,bz): col = ax*x+bx, row = az*z+bz
+const HG = { A: null, B: null };
+function affine(L, lat0, lon0) {
+ L.ax = L.ppd * R2D / (RM * Math.cos(lat0 * D2R)); L.bx = (lon0 - L.lonC) * L.ppd;
+ L.az = L.ppd * R2D / RM; L.bz = (L.latC - lat0) * L.ppd;
+}
+async function layerB(lat0, lon0) {
+ const tx0 = Math.floor((lon0 - 22.5) / 45), ty0 = clamp(Math.floor((90 - lat0 - 22.5) / 45), 0, 2);
+ const ids = [[0, 0], [1, 0], [0, 1], [1, 1]];
+ const tiles = await Promise.all(ids.map(([dx, dy]) => getBin(`data/t16/t16_${(((tx0 + dx) % 8) + 8) % 8}_${ty0 + dy}.bin`)));
+ const W = 1440, d = new Float32Array(W * W);
+ ids.forEach(([dx, dy], k) => { const t = tiles[k]; for (let y = 0; y < 720; y++) { const o = (dy * 720 + y) * W + dx * 720; for (let x = 0; x < 720; x++) d[o + x] = t[y * 720 + x]; } });
+ return { d, w: W, h: W, lonC: tx0 * 45 + 1 / 32, latC: 90 - ty0 * 45 - 1 / 32, ppd: 16 };
+}
+async function layerA(id) {
+ const s = meta.sites[id], t = await getBin('data/' + s.file), d = new Float32Array(t.length);
+ for (let i = 0; i < t.length; i++) d[i] = t[i];
+ return { d, w: s.cols, h: s.rows, lonC: s.lonLeft, latC: s.latTop, ppd: meta.ppd };
+}
+
+// ---------- height function (JS mirror of the GLSL below; keep identical) ----------
+function hsh(x, y, s) { let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(s, 0xcb1ab31f)) >>> 0; h = (h ^ (h >>> 13)) >>> 0; h = Math.imul(h, 0x5bd1e995) >>> 0; return (h ^ (h >>> 15)) >>> 0; }
+const h01 = (x, y, s) => (hsh(x, y, s) & 0xffffff) / 16777216;
+function vnoise(x, z, s) {
+ const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+ const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10), uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+ const a = h01(ix, iz, s), b = h01(ix + 1, iz, s), c = h01(ix, iz + 1, s), d = h01(ix + 1, iz + 1, s);
+ const m0 = a + (b - a) * ux, m1 = c + (d - c) * ux; return m0 + (m1 - m0) * uz - 0.5;
+}
+function sandN(x, z) { const wx = 260 * vnoise(x / 530, z / 530, 41), wz = 260 * vnoise(x / 530, z / 530, 42), qx = .8 * x + .6 * z + wx, qz = -.6 * x + .8 * z + wz;
+ return .6 * vnoise(qx / 240, qz / 240, 21) + .3 * vnoise(qx / 97, qz / 97, 26) + .15 * vnoise(x / 41, z / 41, 27); }
+const WX = new Float64Array(4), WY = new Float64Array(4);
+function crw(t, o) { const t2 = t * t, t3 = t2 * t; o[0] = -.5 * t3 + t2 - .5 * t; o[1] = 1.5 * t3 - 2.5 * t2 + 1; o[2] = -1.5 * t3 + 2 * t2 + .5 * t; o[3] = .5 * t3 - .5 * t2; }
+function bicub(L, cx, cy) {
+ const fx = Math.floor(cx), fy = Math.floor(cy); crw(cx - fx, WX); crw(cy - fy, WY); let s = 0;
+ for (let j = 0; j < 4; j++) { const y = clamp(fy - 1 + j, 0, L.h - 1) * L.w; let r = 0; for (let i = 0; i < 4; i++) r += WX[i] * L.d[y + clamp(fx - 1 + i, 0, L.w - 1)]; s += WY[j] * r; }
+ return s;
+}
+let lastWA = 0;
+function molaH(x, z) {
+ const B = HG.B; let h = bicub(B, B.ax * x + B.bx, B.az * z + B.bz); lastWA = 0; const A = HG.A;
+ if (A) { const cx = A.ax * x + A.bx, cy = A.az * z + A.bz, e = Math.min(cx, cy, A.w - 1 - cx, A.h - 1 - cy), w = sstep(3, 60, e); lastWA = w; if (w > 0) h += (bicub(A, cx, cy) - h) * w; }
+ return h;
+}
+function detail(x, z, s, res) {
+ const rough = .45 + 1.1 * sstep(-.3, .3, vnoise(x / 23000, z / 23000, 7));
+ let h = 0; const k0 = Math.max(Math.floor(Math.log2(2048 / res)) + 1, 0), k1 = clamp(Math.ceil(Math.log2(4096 / s) - 1e-4), 0, 15);
+ for (let k = k0; k < k1; k++) {
+  const lam = 8192 * 2 ** -k, w = clamp((lam - 2 * s) / (2 * s), 0, 1) * clamp((4 * res - lam) / (2 * res), 0, 1);
+  if (w <= 0) continue;
+  const an = k * 0.6435011, c = Math.cos(an), sn = Math.sin(an), qx = c * x - sn * z, qz = sn * x + c * z;
+  h += w * rough * .22 * Math.pow(lam, .8) * vnoise(qx / lam + k * 17.31, qz / lam + k * 17.31, k + 11);
+ }
+ return h;
+}
+function craters(x, z, s, res) {
+ let h = 0, C = 16000; const nj = clamp(Math.floor(Math.log2(3200 / s) / 3 + 1e-3) + 1, 0, 5);
+ for (let j = 0; j < nj; j++) {
+  const gx = Math.floor(x / C - .5), gz = Math.floor(z / C - .5), pr = .42 + .1 * j;
+  for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
+   const cx = gx + dx, cz = gz + dy, hh = hsh(cx, cz, j + 101);
+   if ((hh & 1023) > pr * 1024) continue;
+   const r1 = ((hh >>> 10) & 1023) / 1023, r2 = ((hh >>> 20) & 1023) / 1023, r3 = h01(cx, cz, j + 201), r4 = h01(cx, cz, j + 301);
+   const D = C * (.05 + .35 * r3 * r3 * r3);
+   const wl = clamp((D - 2 * s) / (2 * s), 0, 1) * clamp((10 * res - D) / (5 * res), 0, 1);
+   if (wl <= 0) continue;
+   const ex = (cx + .1 + .8 * r1) * C, ez = (cz + .1 + .8 * r2) * C, r = Math.hypot(x - ex, z - ez) / (.5 * D);
+   if (r >= 2.5) continue;
+   const g2 = (.25 + .75 * r4) * D * wl;
+   h += r < 1 ? g2 * (.24 * r * r - .2) : g2 * .04 * (1 / (r * r * r) - .064) / .936;
+  }
+  C *= .125;
+ }
+ return h;
+}
+function ripples(x, z, s) {
+ if (s > 1.5) return 0;
+ const sand = sstep(.15, .45, sandN(x, z)); if (sand <= 0) return 0;
+ const ang = .6 + 1.6 * vnoise(x / 2600, z / 2600, 6), ph = (x * Math.cos(ang) + z * Math.sin(ang)) * (6.2831853 / 5.5) + 3 * vnoise(x / 31, z / 31, 8);
+ return sand * clamp((1.5 - s) / .75, 0, 1) * .09 * (Math.pow(.5 + .5 * Math.sin(ph), 1.6) - .4);
+}
+function hgt(x, z, s) { const h = molaH(x, z), res = 3704 + (463 - 3704) * lastWA; return h + detail(x, z, s, res) + craters(x, z, s, res) + ripples(x, z, s); }
+
+// ---------- GLSL ----------
+const GL_NOISE = `
+uint hsh(ivec2 p, uint s){ uint h = uint(p.x)*0x8da6b343u ^ uint(p.y)*0xd8163841u ^ s*0xcb1ab31fu; h ^= h>>13u; h *= 0x5bd1e995u; h ^= h>>15u; return h; }
+float h01(ivec2 p, uint s){ return float(hsh(p,s) & 0xffffffu)*(1.0/16777216.0); }
+float vnoise(vec2 x, uint s){ vec2 i = floor(x); vec2 f = x - i; ivec2 q = ivec2(i); vec2 u = f*f*f*(f*(f*6.0-15.0)+10.0);
+ float a = h01(q,s), b = h01(q+ivec2(1,0),s), c = h01(q+ivec2(0,1),s), d = h01(q+ivec2(1,1),s);
+ return mix(mix(a,b,u.x), mix(c,d,u.x), u.y) - 0.5; }
+vec3 vnoiseD(vec2 x, uint s){ vec2 i = floor(x); vec2 f = x - i; ivec2 q = ivec2(i);
+ vec2 u = f*f*f*(f*(f*6.0-15.0)+10.0), du = 30.0*f*f*(f*(f-2.0)+1.0);
+ float a = h01(q,s), b = h01(q+ivec2(1,0),s), c = h01(q+ivec2(0,1),s), d = h01(q+ivec2(1,1),s);
+ float k1 = b-a, k2 = c-a, k3 = a-b-c+d;
+ return vec3(a + k1*u.x + k2*u.y + k3*u.x*u.y - 0.5, du*vec2(k1 + k3*u.y, k2 + k3*u.x)); }
+float sandN(vec2 p){ vec2 q = vec2(0.8*p.x + 0.6*p.y, -0.6*p.x + 0.8*p.y) + 260.0*vec2(vnoise(p/530.0, 41u), vnoise(p/530.0, 42u));
+ return 0.6*vnoise(q/240.0, 21u) + 0.3*vnoise(q/97.0, 26u) + 0.15*vnoise(p/41.0, 27u); }
+`;
+const GL_HGT = `
+const float RM = 3396000.0;
+uniform sampler2D tA; uniform sampler2D tB; uniform vec4 uAf; uniform vec4 uBf; uniform vec2 uAsz; uniform vec2 uBsz; uniform float uHasA;
+float tx(sampler2D t, ivec2 p, ivec2 sz){ return texelFetch(t, clamp(p, ivec2(0), sz-1), 0).r; }
+vec4 crw(float t){ float t2 = t*t, t3 = t2*t; return vec4(-0.5*t3+t2-0.5*t, 1.5*t3-2.5*t2+1.0, -1.5*t3+2.0*t2+0.5*t, 0.5*t3-0.5*t2); }
+float bicub(sampler2D t, vec2 sz, vec2 c){ vec2 f = floor(c); vec4 wx = crw(c.x-f.x), wy = crw(c.y-f.y); ivec2 i0 = ivec2(f)-1, isz = ivec2(sz); float s = 0.0;
+ for (int j=0;j<4;j++){ s += wy[j]*(wx.x*tx(t,i0+ivec2(0,j),isz) + wx.y*tx(t,i0+ivec2(1,j),isz) + wx.z*tx(t,i0+ivec2(2,j),isz) + wx.w*tx(t,i0+ivec2(3,j),isz)); }
+ return s; }
+float molaH(vec2 p, out float wA){
+ float h = bicub(tB, uBsz, vec2(uBf.x*p.x+uBf.y, uBf.z*p.y+uBf.w)); wA = 0.0;
+ if (uHasA > 0.5){ vec2 c = vec2(uAf.x*p.x+uAf.y, uAf.z*p.y+uAf.w); float e = min(min(c.x,c.y), min(uAsz.x-1.0-c.x, uAsz.y-1.0-c.y));
+  wA = smoothstep(3.0, 60.0, e); if (wA > 0.0) h = mix(h, bicub(tA, uAsz, c), wA); }
+ return h; }
+float detail(vec2 p, float s, float res){
+ float rough = 0.45 + 1.1*smoothstep(-0.3, 0.3, vnoise(p/23000.0, 7u));
+ float h = 0.0;
+ int k0 = max(int(floor(log2(2048.0/res))) + 1, 0), k1 = clamp(int(ceil(log2(4096.0/s) - 1e-4)), 0, 15);
+ for (int k=k0;k<k1;k++){
+  float lam = 8192.0*exp2(-float(k));
+  float w = clamp((lam-2.0*s)/(2.0*s),0.0,1.0)*clamp((4.0*res-lam)/(2.0*res),0.0,1.0);
+  if (w <= 0.0) continue;
+  float an = float(k)*0.6435011, c = cos(an), sn = sin(an); vec2 q = vec2(c*p.x - sn*p.y, sn*p.x + c*p.y);
+  h += w*rough*0.22*pow(lam,0.8)*vnoise(q/lam + float(k)*17.31, uint(k)+11u); }
+ return h; }
+float craters(vec2 p, float s, float res){
+ float h = 0.0, C = 16000.0;
+ int nj = clamp(int(floor(log2(3200.0/s)/3.0 + 1e-3)) + 1, 0, 5);
+ for (int j=0;j<nj;j++){
+  ivec2 g = ivec2(floor(p/C - 0.5)); float pr = 0.42 + 0.1*float(j);
+  for (int dy=0;dy<=1;dy++) for (int dx=0;dx<=1;dx++){
+   ivec2 c = g + ivec2(dx,dy); uint hh = hsh(c, uint(j)+101u);
+   if (float(hh & 1023u) > pr*1024.0) continue;
+   float r1 = float((hh>>10u)&1023u)/1023.0, r2 = float((hh>>20u)&1023u)/1023.0, r3 = h01(c, uint(j)+201u), r4 = h01(c, uint(j)+301u);
+   float D = C*(0.05 + 0.35*r3*r3*r3);
+   float wl = clamp((D-2.0*s)/(2.0*s),0.0,1.0)*clamp((10.0*res-D)/(5.0*res),0.0,1.0);
+   if (wl <= 0.0) continue;
+   vec2 ctr = (vec2(c) + 0.1 + 0.8*vec2(r1,r2))*C; float r = length(p-ctr)/(0.5*D);
+   if (r >= 2.5) continue;
+   float g2 = (0.25 + 0.75*r4)*D*wl;
+   h += r < 1.0 ? g2*(0.24*r*r-0.2) : g2*0.04*(1.0/(r*r*r)-0.064)/0.936; }
+  C *= 0.125; }
+ return h; }
+float ripples(vec2 p, float s){
+ if (s > 1.5) return 0.0;
+ float sand = smoothstep(0.15, 0.45, sandN(p)); if (sand <= 0.0) return 0.0;
+ float ang = 0.6 + 1.6*vnoise(p/2600.0, 6u);
+ float ph = dot(p, vec2(cos(ang), sin(ang)))*(6.2831853/5.5) + 3.0*vnoise(p/31.0, 8u);
+ return sand*clamp((1.5-s)/0.75,0.0,1.0)*0.09*(pow(0.5+0.5*sin(ph),1.6)-0.4); }
+float hgt(vec2 p, float s){ float wA; float h = molaH(p, wA); float res = mix(3704.0, 463.0, wA); return h + detail(p,s,res) + craters(p,s,res) + ripples(p,s); }
+`;
+const GL_SKY = `
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uTau; uniform float uCamY; uniform float uExpo; uniform float uFogK; uniform vec4 uLamp; uniform float uPix; uniform float uSkyK;
+vec3 skyCol(vec3 V){
+ float sy = uSun.y, vy = max(V.y, 0.0), m = max(dot(V, uSun), 0.0);
+ float dust = 1.0 - exp(-1.6*uTau), alt = sqrt(clamp(exp(-uCamY/11000.0), 0.05, 4.0));
+ float low = smoothstep(0.30, -0.05, sy);
+ // butterscotch dome, darker toward the zenith and toward the side away from a low sun
+ vec3 c = mix(vec3(0.34,0.22,0.14), vec3(0.15,0.10,0.07), pow(vy, 0.5))*1.5*(1.0 - 0.8*low*(1.0 - m*m));
+ vec3 warm = vec3(0.65,0.52,0.40);
+ c += warm*0.30*pow(m,4.0)*(1.0 - 0.6*low);
+ c += mix(warm, vec3(0.16,0.34,0.85), low)*(0.8*pow(m,30.0) + 2.4*pow(m,250.0))*(1.0 + 1.2*low);
+ c *= dust*alt*uSkyK;
+ return c + vec3(0.00010,0.00010,0.00016); }
+vec3 hazeCol(vec3 V){ return skyCol(normalize(vec3(V.x + 1e-5, 0.0, V.z))); }
+float fogTau(float e0, float e1, float d){ float a = exp(-e0/11000.0), b = exp(-e1/11000.0), de = e1 - e0; return uFogK*d*(abs(de) > 1.0 ? (a-b)*11000.0/de : a); }
+vec3 tonemap(vec3 x){ x = max(x, 0.0); x = (x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14); return pow(clamp(x,0.0,1.0), vec3(1.0/2.2)); }
+vec3 shade(vec3 alb, vec3 N, float sh, float ao, vec3 V, float dist){
+ vec3 c = alb*(uSunCol*max(dot(N, uSun),0.0)*sh + uAmb*(0.55+0.45*N.y)*ao);
+ if (uLamp.w > 0.5){ float cone = smoothstep(0.80, 0.95, dot(V, uLamp.xyz)); c += alb*vec3(1.0,0.95,0.88)*0.09*cone*max(dot(N,-V),0.0)/(1.0+dist*dist*0.03); }
+ return c; }
+`;
+
+// ---------- renderer ----------
+const canvas = $('c');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }); if (!renderer.capabilities.isWebGL2) throw new Error('no webgl2'); }
+catch (e) { $('err').style.display = 'flex'; $('load').remove(); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.autoClear = true; renderer.setClearColor(0x000000);
+
+// load shared data
+const texLoader = new THREE.TextureLoader();
+const albTex = await new Promise((res, rej) => texLoader.load('textures/2k_mars.jpg', res, undefined, rej));
+albTex.colorSpace = THREE.SRGBColorSpace; albTex.wrapS = THREE.RepeatWrapping; albTex.anisotropy = 8;
+[meta, global4] = await Promise.all([fetch('data/sites.json').then(r => r.json()), getBin('data/global4.bin')]);
+const albAvg = (() => { // mean linear colour of the albedo map
+ const cv = document.createElement('canvas'); cv.width = 64; cv.height = 32; const cx = cv.getContext('2d'); cx.drawImage(albTex.image, 0, 0, 64, 32);
+ const d = cx.getImageData(0, 0, 64, 32).data, lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+ const s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) s[k] += lin(d[i + k]);
+ return new THREE.Vector3(s[0] / 2048, s[1] / 2048, s[2] / 2048);
+})();
+const g4 = (lat, lon) => { // nearest sample of the 4 px/deg global map
+ const r = clamp(Math.floor((90 - lat) * 4), 0, 719), c = ((Math.floor(lon * 4) % 1440) + 1440) % 1440; return global4[r * 1440 + c];
+};
+
+// ---------- stars (shared by globe + surface) ----------
+function starPoints(radius) {
+ const pos = [], col = [], mag = [];
+ const bv2c = bv => { const t = clamp((bv + 0.3) / 2.0, 0, 1); return [0.72 + 0.28 * Math.min(1, t * 2), 0.80 + 0.12 * Math.sin(t * Math.PI) - 0.1 * t, 1.0 - 0.55 * t]; };
+ for (const s of STARS) { const v = radec(s[1] * 15 * D2R, s[2] * D2R); pos.push(...v.map(a => a * radius)); col.push(...bv2c(s[4])); mag.push(s[3]); }
+ let seed = 12345; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+ for (let i = 0; i < 4500; i++) { const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z); pos.push(r * Math.cos(a) * radius, r * Math.sin(a) * radius, z * radius); col.push(...bv2c(rnd() * 1.6 - 0.2)); mag.push(3.4 + 3.1 * Math.pow(rnd(), 0.45)); }
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aMag', new THREE.Float32BufferAttribute(mag, 1));
+ const m = new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 }, uTau: { value: 0.6 }, uPR: { value: renderer.getPixelRatio() }, uLocal: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec3 aCol; attribute float aMag; uniform float uK, uTau, uPR, uLocal; varying vec3 vC;
+  void main(){ vec4 wp = modelMatrix*vec4(position,1.0); vec3 d = normalize(wp.xyz);
+   float ext = uLocal > 0.5 ? (d.y > 0.0 ? exp(-uTau*0.9/max(d.y,0.035)) : 0.0) : 1.0;
+   float f = pow(10.0, -0.4*(aMag-1.0))*ext*uK; vC = aCol*clamp(f*5.0, 0.0, 1.3);
+   gl_PointSize = (1.7 + clamp(2.5 - aMag, 0.0, 4.0)*0.75)*uPR;
+   gl_Position = projectionMatrix*viewMatrix*wp; }`,
+  fragmentShader: `varying vec3 vC; void main(){ vec2 p = gl_PointCoord*2.0-1.0; float a = smoothstep(1.0, 0.2, dot(p,p)); gl_FragColor = vec4(pow(vC*a, vec3(1.0/2.2)), 1.0); }` });
+ const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.matrixAutoUpdate = false; return pts;
+}
+
+// ======================= GLOBE =======================
+const gScene = new THREE.Scene(), gCam = new THREE.PerspectiveCamera(38, 1, 0.005, 200);
+const nrmTex = (() => { // normal map (east, north, up) from the global MOLA map, relief exaggerated
+ const W = 1440, H = 720, d = new Uint8Array(W * H * 4), dy = Math.PI * RM / H, ex = 6;
+ for (let y = 0; y < H; y++) { const lat = (90 - (y + 0.5) / 4) * D2R, dx = Math.max(2 * Math.PI * RM * Math.cos(lat) / W, dy * 0.2);
+  for (let x = 0; x < W; x++) { const hE = global4[y * W + (x + 1) % W] - global4[y * W + (x + W - 1) % W], hN = global4[Math.max(0, y - 1) * W + x] - global4[Math.min(H - 1, y + 1) * W + x];
+   let nx = -hE / (2 * dx) * ex, ny = -hN / (2 * dy) * ex, nz = 1; const l = Math.hypot(nx, ny, nz); const o = (y * W + x) * 4;
+   d[o] = (nx / l * 0.5 + 0.5) * 255; d[o + 1] = (ny / l * 0.5 + 0.5) * 255; d[o + 2] = (nz / l * 0.5 + 0.5) * 255; d[o + 3] = 255; } }
+ const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+})();
+const gU = { tAlb: { value: albTex }, tNrm: { value: nrmTex }, uSunG: { value: new THREE.Vector3(1, 0, 0) } };
+const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 192, 96), new THREE.ShaderMaterial({ uniforms: gU,
+ vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+ fragmentShader: `uniform sampler2D tAlb, tNrm; uniform vec3 uSunG; varying vec3 vP;
+ void main(){ vec3 p = normalize(vP); float lat = asin(clamp(p.y,-1.0,1.0)), lon = atan(-p.z, p.x);
+  vec2 ua = vec2(lon/6.2831853 + 0.5, lat/3.1415927 + 0.5); float lonE = lon < 0.0 ? lon + 6.2831853 : lon; vec2 un = vec2(lonE/6.2831853, 0.5 - lat/3.1415927);
+  vec2 ga = dFdx(ua), gb = dFdx(un), ha = dFdy(ua), hb = dFdy(un); vec2 gx = abs(ga.x) < abs(gb.x) ? ga : vec2(gb.x, ga.y), gy = abs(ha.x) < abs(hb.x) ? ha : vec2(hb.x, ha.y);
+  vec3 alb = textureGrad(tAlb, ua, gx, gy).rgb; vec3 n = textureGrad(tNrm, un, vec2(gx.x, -gx.y), vec2(gy.x, -gy.y)).xyz*2.0 - 1.0;
+  vec3 E = vec3(-sin(lon), 0.0, -cos(lon)), Nv = vec3(-sin(lat)*cos(lon), cos(lat), sin(lat)*sin(lon));
+  vec3 nr = normalize(E*n.x + Nv*n.y + p*n.z);
+  float dl = dot(nr, uSunG), dg = dot(p, uSunG);
+  float lit = max(dl, 0.0)*smoothstep(-0.08, 0.12, dg);
+  vec3 c = alb*(1.9*lit + 0.035) + vec3(0.9,0.55,0.32)*0.05*smoothstep(-0.25, 0.1, dg)*(1.0 - smoothstep(0.1, 0.5, dg));
+  c = max(c,0.0); c = (c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); gl_FragColor = vec4(pow(clamp(c,0.0,1.0), vec3(1.0/2.2)), 1.0); }` }));
+gScene.add(globe);
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.012, 96, 48), new THREE.ShaderMaterial({ uniforms: { uSunG: gU.uSunG }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+ vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vN = normalize(position); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }`,
+ fragmentShader: `uniform vec3 uSunG; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 4.0); float l = smoothstep(-0.25, 0.4, dot(vN, uSunG)); gl_FragColor = vec4(vec3(1.0,0.72,0.5)*f*l*0.55, 1.0); }` }));
+gScene.add(atmo);
+const gStars = starPoints(60); gStars.material.uniforms.uLocal.value = 0; gStars.material.uniforms.uK.value = 0.55; gStars.renderOrder = -1; gScene.add(gStars);
+let gLon = 137, gLat = 12, gDist = 3.2, gAnim = null;
+const gPos = (lat, lon, r = 1) => new THREE.Vector3(r * Math.cos(lat * D2R) * Math.cos(lon * D2R), r * Math.sin(lat * D2R), -r * Math.cos(lat * D2R) * Math.sin(lon * D2R));
+// markers
+const marks = [];
+function addMark(lat, lon, html, cls, go) { const el = document.createElement('div'); el.className = 'mk ' + cls; el.innerHTML = '<i></i><span>' + html + '</span>'; el.onclick = e => { e.stopPropagation(); go(); }; $('mks').appendChild(el); marks.push({ el, p: gPos(lat, lon, 1.002) }); }
+for (const id in SITES) { const s = meta.sites[id], S = SITES[id];
+ addMark(s.lat, s.lon, S.name, 's', () => landAt(s.lat, s.lon, id));
+ const b = document.createElement('button'); b.className = 'site'; b.innerHTML = `<b>${S.name}</b><span>${S.sub}</span>`; b.onclick = () => landAt(s.lat, s.lon, id); $('siteBtns').appendChild(b); }
+for (const [n, la, lo] of FEATS) { addMark(la, lo, n, 'f', () => landAt(la, lo, null, n));
+ const b = document.createElement('button'); b.className = 'feat'; b.textContent = n; b.onclick = () => landAt(la, lo, null, n); $('featBtns').appendChild(b); }
+
+// ======================= SURFACE =======================
+const sScene = new THREE.Scene(), sCam = new THREE.PerspectiveCamera(65, 1, 0.05, 3e6);
+sCam.rotation.order = 'YXZ';
+const dummy1 = new THREE.DataTexture(new Float32Array([0]), 1, 1, THREE.RedFormat, THREE.FloatType); dummy1.needsUpdate = true;
+const U = { // shared uniforms
+ tA: { value: dummy1 }, tB: { value: dummy1 }, uAf: { value: new THREE.Vector4() }, uBf: { value: new THREE.Vector4() }, uAsz: { value: new THREE.Vector2(1, 1) }, uBsz: { value: new THREE.Vector2(1, 1) }, uHasA: { value: 0 },
+ uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(.2, .15, .1) }, uTau: { value: 0.6 }, uCamY: { value: 0 }, uExpo: { value: 1.5 }, uFogK: { value: 0.6 / 45000 },
+ uLamp: { value: new THREE.Vector4(0, 0, -1, 0) }, uPix: { value: 0.001 }, uSkyK: { value: 1 }, tAlb: { value: albTex }, uAlbAvg: { value: albAvg }, uGeo: { value: new THREE.Vector4() },
+};
+// sky dome
+const sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 64, 32), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthTest: false, depthWrite: false,
+ vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+ fragmentShader: GL_SKY + `varying vec3 vDir; void main(){ vec3 V = normalize(vDir); vec3 c = V.y < 0.0 ? hazeCol(V) : skyCol(V);
+  float a = length(V - uSun), disc = 1.0 - smoothstep(0.00305 - uPix, 0.00305 + uPix, a);
+  c += uSunCol*disc*60.0*(1.0 - 0.4*a/0.00305);
+  gl_FragColor = vec4(tonemap(c*uExpo), 1.0); }` }));
+sky.renderOrder = -10; sky.frustumCulled = false; sScene.add(sky);
+const sStars = starPoints(1000); sStars.renderOrder = -9; sScene.add(sStars);
+const earthPt = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1000], 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute([0.62, 0.78, 1.0], 3)); g.setAttribute('aMag', new THREE.Float32BufferAttribute([-1.5], 1));
+ const p = new THREE.Points(g, sStars.material.clone()); p.material.uniforms = { uK: { value: 1 }, uTau: U.uTau, uPR: { value: renderer.getPixelRatio() }, uLocal: { value: 1 } }; p.renderOrder = -8; p.frustumCulled = false; sScene.add(p); return p; })();
+sStars.material.uniforms.uTau = U.uTau;
+
+// terrain clipmap
+const NL = 15, S0 = 0.5, GM = 128;
+const gridGeo = (() => { const n = GM + 1, pos = new Float32Array(n * n * 3), idx = [];
+ for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = (j * n + i) * 3; pos[o] = i - GM / 2; pos[o + 2] = j - GM / 2; }
+ for (let j = 0; j < GM; j++) for (let i = 0; i < GM; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, d, a, d, b); }
+ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); return g; })();
+// Height pass: each level's heights (R) and sun shadow (G) live in one tile of a float atlas,
+// recomputed only when that level's grid shifts or the sun moves.
+const TS = GM + 3; // 131 texels: grid -64..64 plus a 1-texel border for normals
+const passFS = `${GL_NOISE}${GL_HGT}
+uniform vec3 uSun; uniform vec2 uOrigin; uniform float uS; uniform float uTile;
+float shadowAt(vec2 p, float h0, float s){
+ if (uSun.y < -0.02) return 0.0; float hl = length(uSun.xz); if (hl < 1e-4) return 1.0;
+ vec2 d = uSun.xz/hl; float tn = uSun.y/hl, t = max(2.0*s, 1.0), res = 1.0, wA0;
+ float h0m = molaH(p, wA0); t = max(t, 150.0);
+ for (int i=0;i<12;i++){ float wA; float hq = molaH(p + d*t, wA) - t*t/(2.0*RM);
+  res = min(res, clamp(0.5 + (h0m + t*tn - hq)/(0.02*t + 0.5*s + 2.0), 0.0, 1.0)); if (res <= 0.0) break; t *= 1.7; }
+ return res; }
+void main(){ vec2 ij = floor(gl_FragCoord.xy) - vec2(uTile, 0.0) - 65.0; vec2 wp = uOrigin + ij*uS;
+ float h = hgt(wp, uS); gl_FragColor = vec4(h, shadowAt(wp, h, uS), 0.0, 1.0); }`;
+const GL_ATLAS = `uniform sampler2D tH;
+vec4 hT(int L, ivec2 i){ return texelFetch(tH, ivec2(L*${TS} + 65 + i.x, 65 + i.y), 0); }
+`;
+const terrVS = `#include <common>
+#include <logdepthbuf_pars_vertex>
+${GL_ATLAS}
+const float RM = 3396000.0;
+uniform vec2 uOrigin; uniform vec2 uOrgRel; uniform vec2 uOrigP; uniform float uS; uniform float uCamY; uniform float uL; uniform float uHasP;
+varying vec3 vRel; varying vec3 vN; varying float vSh; varying vec2 vW; varying float vH;
+vec3 nrm(int L, ivec2 i, float s){ return normalize(vec3(hT(L,i-ivec2(1,0)).r - hT(L,i+ivec2(1,0)).r, 2.0*s, hT(L,i-ivec2(0,1)).r - hT(L,i+ivec2(0,1)).r)); }
+void main(){
+ vec2 g = position.xz, wp = uOrigin + g*uS; ivec2 gi = ivec2(g); int L = int(uL);
+ vec4 c = hT(L, gi); float h = c.r, sh = c.g; vec3 N = nrm(L, gi, uS);
+ float m = uHasP > 0.5 ? clamp((max(abs(g.x),abs(g.y))/64.0 - 0.70)/0.22, 0.0, 1.0) : 0.0;
+ if (m > 0.0){
+  vec2 od = mod(g, 2.0), mA = vec2(0.0), mB = vec2(0.0);
+  if (od.x > 0.5){ mA.x = -uS; mB.x = uS; } if (od.y > 0.5){ mA.y = -uS; mB.y = uS; }
+  ivec2 pa = ivec2(round((wp + mA - uOrigP)/(2.0*uS))), pb = ivec2(round((wp + mB - uOrigP)/(2.0*uS)));
+  vec4 A = hT(L+1, pa), B = hT(L+1, pb);
+  h = mix(h, 0.5*(A.r + B.r), m); sh = mix(sh, 0.5*(A.g + B.g), m);
+  N = normalize(mix(N, normalize(nrm(L+1, pa, 2.0*uS) + nrm(L+1, pb, 2.0*uS)), m)); }
+ vN = N; vSh = sh;
+ vec3 rel = vec3(uOrgRel.x + g.x*uS, h - uCamY, uOrgRel.y + g.y*uS);
+ rel.y -= dot(rel.xz, rel.xz)/(2.0*RM);
+ vRel = rel; vW = wp; vH = h;
+ gl_Position = projectionMatrix*modelViewMatrix*vec4(rel, 1.0);
+ #include <logdepthbuf_vertex>
+}`;
+const terrFS = `#include <logdepthbuf_pars_fragment>
+${GL_NOISE}${GL_SKY}
+uniform sampler2D tAlb; uniform vec3 uAlbAvg; uniform vec4 uGeo; uniform vec4 uHole; uniform float uS;
+varying vec3 vRel; varying vec3 vN; varying float vSh; varying vec2 vW; varying float vH;
+// gravel: pebbles as little domes, fragment-only (x,y: slope push, z: albedo shift, w: coverage)
+vec4 gravel(vec2 p, float cs, float dens, uint seed){
+ vec4 o = vec4(0.0); ivec2 b = ivec2(floor(p/cs - 0.5));
+ for (int j=0;j<2;j++) for (int i=0;i<2;i++){ ivec2 c = b + ivec2(i,j); uint h = hsh(c, seed);
+  if (float(h >> 24u)/255.0 > dens) continue;
+  float r1 = float(h & 255u)/255.0, r2 = float((h>>8u)&255u)/255.0, r3 = float((h>>16u)&255u)/255.0;
+  vec2 d = (p - (vec2(c) + 0.2 + 0.6*vec2(r1,r2))*cs)/(cs*(0.10 + 0.28*r3*r3)); float l2 = dot(d,d);
+  if (l2 < 1.0){ float z = sqrt(1.0 - l2); o = vec4(d*min(1.0/max(z,0.25), 2.5), r3 - 0.5, 1.0); } }
+ return o; }
+void main(){
+ #include <logdepthbuf_fragment>
+ if (vW.x > uHole.x && vW.x < uHole.z && vW.y > uHole.y && vW.y < uHole.w) discard;
+ float dist = length(vRel); vec3 V = vRel/dist; vec3 Ng = normalize(vN);
+ float fp = dist*uPix;
+ // sub-grid relief as normal detail (same octaves the geometry drops)
+ float rough = 0.45 + 1.1*smoothstep(-0.3, 0.3, vnoise(vW/23000.0, 7u));
+ vec2 gs = vec2(0.0); float lam = 2.0*uS, k = log2(8192.0/lam);
+ for (int i=0;i<7;i++){ float w = clamp((lam - 2.0*fp)/(2.0*fp), 0.0, 1.0); if (w <= 0.0) break;
+  float an = k*0.6435011, c = cos(an), s = sin(an); vec2 q = vec2(c*vW.x - s*vW.y, s*vW.x + c*vW.y);
+  vec3 nd = vnoiseD(q/lam + k*17.31, uint(k)+11u); vec2 gq = nd.yz/lam;
+  gs += w*rough*0.22*pow(lam,0.8)*vec2(c*gq.x + s*gq.y, -s*gq.x + c*gq.y); lam *= 0.5; k += 1.0; }
+ vec3 N = normalize(Ng - vec3(gs.x, 0.0, gs.y));
+ // colour: global colour map + dust / dark sand / rock
+ float lat = uGeo.x - vW.y*uGeo.z, lon = uGeo.y + vW.x*uGeo.w;
+ vec3 base = texture2D(tAlb, vec2((lon+180.0)/360.0, (lat+90.0)/180.0)).rgb;
+ vec3 rl = clamp(base/uAlbAvg, 0.55, 1.6); float rL = dot(rl, vec3(0.3,0.5,0.2));
+ float nB = sandN(vW), nM = vnoise(vW/23.0, 22u), n4 = vnoise(vW/1.9, 25u), n3 = vnoise(vW/0.37, 24u);
+ float sand = smoothstep(0.15, 0.45, nB + 0.25*(1.0 - rL)), rocky = smoothstep(0.10, 0.32, (1.0 - Ng.y) + 0.12*nM);
+ vec3 alb = mix(vec3(0.27,0.165,0.10), vec3(0.15,0.10,0.072), sand*0.75);
+ alb = mix(alb, vec3(0.16,0.105,0.075), rocky);
+ alb *= 1.0 + 0.18*nM + 0.22*n4*clamp(1.0 - fp/3.0, 0.0, 1.0) + 0.35*n3*clamp(1.0 - fp/0.6, 0.0, 1.0);
+ alb *= mix(vec3(1.0), rl, 0.55);
+ // pebbles near the viewer
+ if (fp < 0.03){ float pd = (0.30*(1.0 - sand) + 0.25*rocky + 0.04)*(0.5 + smoothstep(-0.3, 0.3, nM));
+  vec4 g1 = gravel(vW, 0.17, pd, 77u), g2 = gravel(vW, 0.055, pd*0.8, 78u);
+  float f1 = clamp(1.0 - fp/0.03, 0.0, 1.0), f2 = clamp(1.0 - fp/0.009, 0.0, 1.0);
+  N = normalize(N + vec3(g1.x, 0.0, g1.y)*0.55*f1*g1.w + vec3(g2.x, 0.0, g2.y)*0.45*f2*g2.w);
+  alb *= 1.0 + (0.35*g1.z - 0.08)*g1.w*f1 + (0.35*g2.z - 0.06)*g2.w*f2;
+  alb = mix(alb, vec3(0.12,0.085,0.068)*(1.0+g1.z), 0.5*g1.w*f1*step(0.3, g1.z)); }
+ float lb = dot(base, vec3(0.3,0.5,0.2)), sat = (max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)))/max(base.r, 1e-3);
+ alb = mix(alb, vec3(0.62,0.60,0.58), smoothstep(0.25, 0.5, lb)*smoothstep(0.55, 0.25, sat));
+ vec3 col = shade(alb, N, vSh, 1.0, V, dist);
+ float tf = exp(-fogTau(uCamY, vH, dist));
+ col = mix(hazeCol(V), col, tf);
+ gl_FragColor = vec4(tonemap(col*uExpo), 1.0);
+}`;
+const atlas = new THREE.WebGLRenderTarget(TS * NL, TS, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+U.tH = { value: atlas.texture };
+const passMat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uOrigin: { value: new THREE.Vector2() }, uS: { value: 1 }, uTile: { value: 0 } }), depthTest: false, depthWrite: false,
+ vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: passFS });
+const passScene = new THREE.Scene(), passCam = new THREE.Camera(), passQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), passMat);
+passQuad.frustumCulled = false; passScene.add(passQuad);
+const levels = [];
+for (let L = 0; L < NL; L++) {
+ const u = Object.assign({}, U, { uOrigin: { value: new THREE.Vector2() }, uOrgRel: { value: new THREE.Vector2() }, uOrigP: { value: new THREE.Vector2() }, uS: { value: S0 * 2 ** L }, uL: { value: L }, uHasP: { value: L < NL - 1 ? 1 : 0 }, uHole: { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) } });
+ const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: terrVS, fragmentShader: terrFS, side: THREE.DoubleSide });
+ const mesh = new THREE.Mesh(gridGeo, mat); mesh.frustumCulled = false; mesh.renderOrder = L; sScene.add(mesh);
+ levels.push({ mesh, u, s: S0 * 2 ** L, ox: 0, oz: 0, dox: NaN, doz: NaN, sun: new THREE.Vector3(), ver: -1 });
+}
+let layerVer = 0; // bumps when the elevation layers change (new landing)
+function renderLevel(L) {
+ const lv = levels[L], u = passMat.uniforms; u.uOrigin.value.set(lv.ox, lv.oz); u.uS.value = lv.s; u.uTile.value = L * TS;
+ atlas.viewport.set(L * TS, 0, TS, TS); atlas.scissor.set(L * TS, 0, TS, TS); atlas.scissorTest = true;
+ renderer.setRenderTarget(atlas); renderer.render(passScene, passCam); renderer.setRenderTarget(null);
+ lv.dox = lv.ox; lv.doz = lv.oz; lv.sun.copy(U.uSun.value); lv.ver = layerVer;
+}
+// rocks: height and terrain shadow sampled from the same atlas as the ground
+const ROCK_CAP = [2600, 2600, 2600];
+const rockVS = `#include <common>
+#include <logdepthbuf_pars_vertex>
+${GL_ATLAS}
+const float RM = 3396000.0;
+uniform vec2 uAnc; uniform vec2 uAncRel; uniform float uCamY; uniform vec2 uOrg[${NL}]; uniform float uLmin;
+varying vec3 vRel; varying vec3 vN; varying float vSh; varying float vH; varying float vAo; varying vec3 vP;
+vec2 hAt(int L, vec2 wp, float s){ vec2 c = (wp - uOrg[L])/s; vec2 f = floor(c), r = c - f; ivec2 i = ivec2(f);
+ vec2 a = hT(L,i).rg, b = hT(L,i+ivec2(1,0)).rg, d = hT(L,i+ivec2(0,1)).rg, e = hT(L,i+ivec2(1,1)).rg;
+ return mix(mix(a,b,r.x), mix(d,e,r.x), r.y); }
+vec2 clipH(vec2 wp){ float s = 0.5*exp2(uLmin);
+ for (int L=int(uLmin); L<${NL}; L++){ float q = max(abs(wp.x-uOrg[L].x), abs(wp.y-uOrg[L].y))/(64.0*s);
+  if (q < 0.99 || L == ${NL - 1}){ vec2 h = hAt(L, wp, s); float m = clamp((q-0.70)/0.22, 0.0, 1.0); if (m > 0.0 && L < ${NL - 1}) h = mix(h, hAt(L+1, wp, 2.0*s), m); return h; } s *= 2.0; }
+ return vec2(0.0, 1.0); }
+void main(){
+ vec3 c = instanceMatrix[3].xyz; vec2 wp = uAnc + c.xz; vec2 ht = clipH(wp);
+ vec4 lp = instanceMatrix*vec4(position, 1.0);
+ vec3 rel = vec3(uAncRel.x + lp.x, ht.x + lp.y - uCamY, uAncRel.y + lp.z); rel.y -= dot(rel.xz, rel.xz)/(2.0*RM);
+ vN = normalize(mat3(instanceMatrix)*normal); vRel = rel; vSh = ht.y; vH = ht.x; vAo = smoothstep(-0.75, 0.55, position.y); vP = position*3.0;
+ gl_Position = projectionMatrix*modelViewMatrix*vec4(rel, 1.0);
+ #include <logdepthbuf_vertex>
+}`;
+const rockFS = `#include <logdepthbuf_pars_fragment>
+${GL_NOISE}${GL_SKY}
+varying vec3 vRel; varying vec3 vN; varying float vSh; varying float vH; varying float vAo; varying vec3 vP;
+void main(){
+ #include <logdepthbuf_fragment>
+ float dist = length(vRel); vec3 V = vRel/dist; vec3 N = normalize(vN);
+ float n = vnoise(vP.xz + vP.y*1.7, 31u) + 0.5*vnoise(vP.xy*2.3, 32u);
+ vec3 alb = vec3(0.10,0.075,0.06)*(0.85 + 0.45*n);
+ alb = mix(alb, vec3(0.27,0.155,0.08), smoothstep(0.35, 0.85, N.y + 0.25*n)*0.85);
+ vec3 col = shade(alb, N, vSh*(0.35 + 0.65*smoothstep(-0.1, 0.4, N.y + 0.5)), vAo, V, dist);
+ col = mix(hazeCol(V), col, exp(-fogTau(uCamY, vH, dist)));
+ gl_FragColor = vec4(tonemap(col*uExpo), 1.0);
+}`;
+const rockU = Object.assign({}, U, { uAnc: { value: new THREE.Vector2() }, uAncRel: { value: new THREE.Vector2() }, uOrg: { value: Array.from({ length: NL }, () => new THREE.Vector2()) }, uLmin: { value: 0 } });
+const rockMat = new THREE.ShaderMaterial({ uniforms: rockU, vertexShader: rockVS, fragmentShader: rockFS });
+function rockGeo(seed) {
+ const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, ys = 0.5 + 0.25 * h01(seed, 7, 99);
+ for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = hsh(Math.round(x * 1000), Math.round(y * 1000) * 7 + Math.round(z * 1000), seed);
+  const f = 0.72 + 0.45 * ((k & 1023) / 1023); p.setXYZ(i, x * f, y * f * ys, z * f); }
+ g.deleteAttribute('uv'); g.computeVertexNormals(); return g;
+}
+
+const rockMeshes = ROCK_CAP.map((cap, v) => { const m = new THREE.InstancedMesh(rockGeo(v + 3), rockMat, cap); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); sScene.add(m); return m; });
+let rockAnc = { x: 1e9, z: 1e9 };
+const rockDens = (x, z) => 0.03 + 0.42 * sstep(0.1, -0.25, sandN(x, z));
+function rebuildRocks(px, pz) {
+ rockAnc = { x: Math.round(px / 8) * 8, z: Math.round(pz / 8) * 8 }; const cnt = [0, 0, 0];
+ const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), Sc = new THREE.Vector3();
+ const place = (cs, RR, fade, pf, sz, seed) => {
+  for (let cz = Math.floor((pz - RR) / cs); cz <= Math.floor((pz + RR) / cs); cz++) for (let cx = Math.floor((px - RR) / cs); cx <= Math.floor((px + RR) / cs); cx++) {
+   const x = (cx + h01(cx, cz, seed + 1)) * cs, z = (cz + h01(cx, cz, seed + 2)) * cs, d = Math.hypot(x - px, z - pz);
+   if (d > RR || h01(cx, cz, seed) >= rockDens(x, z) * pf) continue;
+   const u3 = h01(cx, cz, seed + 3), u4 = h01(cx, cz, seed + 4), v = Math.floor(u4 * 3) % 3; if (cnt[v] >= ROCK_CAP[v]) continue;
+   const size = sz(u3) * sstep(RR, RR - fade, d); if (size < 0.03) continue;
+   E.set((u4 - 0.5) * 0.5, u4 * 40, (u3 - 0.5) * 0.5); Q.setFromEuler(E); P.set(x - rockAnc.x, -0.22 * size, z - rockAnc.z); Sc.set(size, size, size);
+   M4.compose(P, Q, Sc); rockMeshes[v].setMatrixAt(cnt[v]++, M4);
+  } };
+ place(0.75, 22, 6, 0.9, u => 0.03 + 0.12 * u * u, 701);
+ place(1.6, 60, 14, 1, u => 0.05 + 0.55 * u * u * u, 501);
+ place(11, 380, 70, 0.32, u => 0.5 + 2.6 * u * u * u * u, 601);
+ rockMeshes.forEach((m, v) => { m.count = cnt[v]; m.instanceMatrix.needsUpdate = true; });
+}
+
+// ======================= state =======================
+let mode = 'globe', simMs = Date.now(), tSpeed = 1, here = null; // here: {lat0, lon0, id, name}
+const P = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, fly: false, ground: true, lamp: false };
+let descent = null, Lmin = 0, lastGround = 0;
+const keys = new Set();
+
+function setLayerUniforms() {
+ const B = HG.B, A = HG.A;
+ const mk = L => { const t = new THREE.DataTexture(L.d, L.w, L.h, THREE.RedFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
+ if (U.tB.value !== dummy1) U.tB.value.dispose(); if (U.tA.value !== dummy1) U.tA.value.dispose();
+ U.tB.value = mk(B); U.uBf.value.set(B.ax, B.bx, B.az, B.bz); U.uBsz.value.set(B.w, B.h);
+ if (A) { U.tA.value = mk(A); U.uAf.value.set(A.ax, A.bx, A.az, A.bz); U.uAsz.value.set(A.w, A.h); U.uHasA.value = 1; } else { U.tA.value = dummy1; U.uHasA.value = 0; }
+ layerVer++;
+ U.uGeo.value.set(here.lat0, here.lon0, R2D / RM, R2D / (RM * Math.cos(here.lat0 * D2R)));
+}
+const geoOf = (x, z) => ({ lat: here.lat0 - z / RM * R2D, lon: here.lon0 + x / (RM * Math.cos(here.lat0 * D2R)) * R2D });
+
+async function landAt(lat, lon, id, name) {
+ if (gAnim || descent) return;
+ if (Math.abs(lat) > 80) { showPop(null, '<b>Polar landings are not supported</b><br><span class="mut sm">The flat map grid used here distorts too much near the poles.</span>'); return; }
+ $('pop').hidden = true; lon = ((lon % 360) + 360) % 360;
+ const label = id ? SITES[id].name : name || `${latS(lat)} ${lonS(lon)}`;
+ $('load').textContent = 'Fetching MOLA elevation for ' + label + '…'; $('load').hidden = false;
+ let dl = lon - gLon; dl = ((dl + 540) % 360) - 180;
+ gAnim = { t0: performance.now(), dur: 1600, a: { lon: gLon, lat: gLat, d: gDist }, b: { lon: gLon + dl, lat, d: 1.35 } };
+ try {
+  const [B, A] = await Promise.all([layerB(lat, lon), id ? layerA(id) : null]);
+  affine(B, lat, lon); if (A) affine(A, lat, lon);
+  HG.A = A; HG.B = B; here = { lat0: lat, lon0: lon, id, name: label };
+  setLayerUniforms();
+ } catch (e) { $('load').textContent = 'Could not load elevation data: ' + e.message; gAnim = null; return; }
+ while (gAnim) await new Promise(r => requestAnimationFrame(r));
+ $('fade').style.opacity = 1; await new Promise(r => setTimeout(r, 480));
+ $('load').hidden = true;
+ // start the descent
+ P.x = 0; P.z = 0; P.vy = 0; P.fly = false; const g0 = hgt(0, 0, 0.5);
+ P.yaw = -(id ? SITES[id].head : 0) * D2R; P.pitch = -70 * D2R;
+ descent = { t: 0, T: 9, a0: 16000, g0 }; P.y = g0 + 16000;
+ rockAnc = { x: 1e9, z: 1e9 }; rockMeshes.forEach(m => m.count = 0);
+ drawMini(true);
+ mode = 'surface'; $('gUI').hidden = true; $('sUI').hidden = false; $('help').style.opacity = 1; helpT = 9;
+ updateModeBtn(); setTimeout(() => $('fade').style.opacity = 0, 60);
+}
+function toOrbit() {
+ if (document.pointerLockElement) document.exitPointerLock();
+ descent = null; mode = 'globe'; $('sUI').hidden = true; $('gUI').hidden = false; $('info').hidden = true;
+ if (here) { const g = geoOf(P.x, P.z); gLat = g.lat; gLon = g.lon; gDist = 1.6; gAnim = { t0: performance.now(), dur: 1400, a: { lon: gLon, lat: gLat, d: 1.6 }, b: { lon: gLon, lat: clamp(gLat, -60, 60), d: 3.2 } }; }
+}
+
+// ======================= sun, light, time =======================
+let skyNow = null;
+function updateSky(latD, lonE) {
+ skyNow = skyAt(simMs, latD, lonE); const sun = skyNow.sun, mu = sun.y, tau = U.uTau.value;
+ const m24 = mars24(simMs), flux = Math.pow(1.5237 / m24.rh, 2);
+ let sc = [0, 0, 0];
+ if (mu > -0.015) { const z = Math.acos(clamp(mu, -1, 1)) * R2D, am = 1 / (Math.max(mu, 0) + 0.50572 * Math.pow(Math.max(96.07995 - z, 0.5), -1.6364));
+  const kk = [0.82, 1.0, 1.28]; sc = kk.map(k => flux * Math.exp(-tau * Math.min(am, 40) * k) * sstep(-0.015, 0.02, mu)); }
+ U.uSun.value.copy(sun); U.uSunCol.value.set(...sc);
+ const amA = 1 / (Math.max(mu, 0) + 0.08), tw = sstep(-0.28, 0.05, mu), da = 0.55 * (1 - Math.exp(-tau * Math.min(amA, 12))) * (Math.max(mu, 0) + 0.08) * tw * flux;
+ const storm = sstep(1.5, 4, tau);
+ U.uAmb.value.set(0.62 * da + 0.0015, (0.45 - 0.05 * storm) * da + 0.0015, (0.32 - 0.06 * storm) * da + 0.002);
+ const lum = v => 0.3 * v.x + 0.59 * v.y + 0.11 * v.z, Lsc = 0.2 * (lum(U.uSunCol.value) * Math.max(mu, 0) * 0.85 + lum(U.uAmb.value)) + 0.0002;
+ U.uExpo.value = clamp(0.45 / Math.pow(Lsc, 0.6), 0.6, 45);
+ U.uSkyK.value = da / 0.27;
+ U.uFogK.value = tau / 45000;
+ const night = 1 - sstep(-0.25, -0.04, mu);
+ sStars.matrix.copy(skyNow.mat); sStars.matrixWorld.copy(skyNow.mat); sStars.material.uniforms.uK.value = night * (1 - 0.7 * storm);
+ const e = skyNow.earth; earthPt.geometry.attributes.position.setXYZ(0, e.x * 1000, e.y * 1000, e.z * 1000); earthPt.geometry.attributes.position.needsUpdate = true;
+ earthPt.material.uniforms.uK.value = night * (1 - 0.7 * storm) * Math.pow(0.6 / Math.max(skyNow.earthDist, 0.4), 2);
+ return m24;
+}
+
+// ======================= input =======================
+let drag = null, locked = false;
+canvas.addEventListener('pointerdown', e => {
+ canvas.focus(); drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId, moved: false, touch: e.pointerType === 'touch' };
+ if (mode === 'globe') $('pop').hidden = true;
+});
+addEventListener('pointermove', e => {
+ if (mode === 'globe' && !drag) hoverGlobe(e);
+ if (locked && mode === 'surface') { look(e.movementX, e.movementY); return; }
+ if (!drag || e.pointerId !== drag.id) return;
+ const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+ if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 4) drag.moved = true;
+ if (mode === 'globe') { const k = 0.25 * (gDist - 1) / 2.2; gLon -= dx * k; gLat = clamp(gLat + dy * k, -85, 85); }
+ else look(dx * (drag.touch ? 1.6 : 1), dy * (drag.touch ? 1.6 : 1));
+});
+addEventListener('pointerup', e => {
+ if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
+ if (d.moved) return;
+ if (mode === 'globe') clickGlobe(e);
+ else if (mode === 'surface' && !d.touch && !locked && !descent) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+ if (descent) descent.skip = true;
+});
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
+function look(dx, dy) { if (descent) return; const k = 0.0022 * sCam.fov / 65; P.yaw -= dx * k; P.pitch = clamp(P.pitch - dy * k, -1.55, 1.55); }
+canvas.addEventListener('wheel', e => {
+ e.preventDefault();
+ if (mode === 'globe') gDist = clamp(gDist * Math.exp(e.deltaY * 0.0012), 1.08, 8);
+ else { sCam.fov = clamp(sCam.fov * Math.exp(e.deltaY * 0.001), 8, 80); sCam.updateProjectionMatrix(); }
+}, { passive: false });
+addEventListener('keydown', e => {
+ if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+ const k = e.code; keys.add(k);
+ if (mode !== 'surface') return;
+ if (descent && ['Space', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(k)) descent.skip = true;
+ if (k === 'Space') { e.preventDefault(); if (!P.fly && P.ground && !descent) { P.vy = 3.0; P.ground = false; } }
+ if (k === 'KeyF') toggleFly(); if (k === 'KeyL') toggleLamp(); if (k === 'KeyM') toOrbit();
+ if (k === 'KeyH') { helpT = $('help').style.opacity === '1' ? 0 : 30; $('help').style.opacity = helpT ? 1 : 0; }
+ if (k === 'KeyI') $('info').hidden = !$('info').hidden;
+ if (k.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+// touch joystick
+const isTouch = matchMedia('(pointer: coarse)').matches; const joy = { x: 0, y: 0, id: null };
+if (isTouch) { $('joy').style.display = 'block';
+ const J = $('joy'), K = $('knob'), upd = e => { const r = J.getBoundingClientRect(); let x = (e.clientX - r.left - 60) / 45, y = (e.clientY - r.top - 60) / 45; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; K.style.left = 40 + x * 40 + 'px'; K.style.top = 40 + y * 40 + 'px'; };
+ J.addEventListener('pointerdown', e => { e.stopPropagation(); joy.id = e.pointerId; J.setPointerCapture(e.pointerId); upd(e); });
+ J.addEventListener('pointermove', e => { if (e.pointerId === joy.id) upd(e); });
+ const end = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; K.style.left = K.style.top = '40px'; };
+ J.addEventListener('pointerup', end); J.addEventListener('pointercancel', end); }
+// buttons
+function updateModeBtn() { $('bMode').textContent = P.fly ? 'Drone flight' : 'Walking'; $('bMode').classList.toggle('on', P.fly); $('bLamp').classList.toggle('on', P.lamp); }
+function toggleFly() { if (descent) return; P.fly = !P.fly; P.vy = 0; updateModeBtn(); }
+function toggleLamp() { P.lamp = !P.lamp; updateModeBtn(); }
+if (window.parent !== window) { const b = $('bSpace'); b.hidden = false; b.onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); window.parent.postMessage({ type: 'mars-exit' }, '*'); }; }
+$('bOrbit').onclick = toOrbit; $('bMode').onclick = toggleFly; $('bLamp').onclick = toggleLamp;
+$('bInfo').onclick = () => $('info').hidden = !$('info').hidden; $('infoX').onclick = () => $('info').hidden = true;
+$('tSpd').onchange = e => tSpeed = +e.target.value;
+$('bNow').onclick = () => { simMs = Date.now(); tSpeed = 1; $('tSpd').value = '1'; };
+$('dust').onchange = e => U.uTau.value = +e.target.value;
+$('tSl').oninput = e => { if (!here) return; const g = geoOf(P.x, P.z), cur = ltst(mars24(simMs), g.lon); let d = +e.target.value - cur; d = ((d + 36) % 24) - 12; simMs += d / 24 * 88775244; };
+document.querySelectorAll('#bar button, #bar select, #bar input').forEach(el => el.addEventListener('keydown', e => { if (e.code === 'Space') e.preventDefault(); }));
+
+// ======================= globe interaction =======================
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function globeHit(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ndc, gCam); const h = ray.intersectObject(globe)[0]; if (!h) return null; const p = h.point.clone().normalize(); return { lat: Math.asin(p.y) * R2D, lon: ((Math.atan2(-p.z, p.x) * R2D) + 360) % 360 }; }
+function hoverGlobe(e) { const h = globeHit(e); const el = $('gHover'); if (!h) { el.hidden = true; return; } el.hidden = false; el.textContent = `${latS(h.lat)}  ${lonS(h.lon)}  ·  elevation ${fmt(g4(h.lat, h.lon))} m`; }
+function showPop(e, html) { const p = $('pop'); p.innerHTML = html; p.hidden = false; const x = e ? e.clientX : innerWidth / 2, y = e ? e.clientY : innerHeight / 2; p.style.left = clamp(x + 12, 8, innerWidth - 240) + 'px'; p.style.top = clamp(y + 12, 8, innerHeight - 120) + 'px'; }
+function clickGlobe(e) {
+ const h = globeHit(e); if (!h) return;
+ showPop(e, `<b>${latS(h.lat)} ${lonS(h.lon)}</b><br><span class="mut sm">Elevation ${fmt(g4(h.lat, h.lon))} m · 3.7 km lidar grid</span><button id="popGo">Land here</button>`);
+ $('popGo').onclick = () => landAt(h.lat, h.lon, null, null);
+}
+
+// ======================= HUD + minimap =======================
+let helpT = 0, hudT = 0, mini = null;
+const miniCv = $('mini'), mctx = miniCv.getContext('2d');
+function drawMini(force) {
+ const half = HG.A ? 32000 : 150000, N = 120;
+ if (!force && mini && Math.max(Math.abs(P.x - mini.cx), Math.abs(P.z - mini.cz)) < half * 0.55) return;
+ const cx = force ? 0 : P.x, cz = force ? 0 : P.z, hs = new Float32Array(N * N); let mn = 1e9, mx = -1e9;
+ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = molaH(cx + (i / (N - 1) * 2 - 1) * half, cz + (j / (N - 1) * 2 - 1) * half); hs[j * N + i] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
+ const img = mctx.createImageData(N, N), st = 2 * half / (N - 1);
+ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const g = (a, b) => hs[clamp(b, 0, N - 1) * N + clamp(a, 0, N - 1)];
+  const gx = (g(i + 1, j) - g(i - 1, j)) / (2 * st), gz = (g(i, j + 1) - g(i, j - 1)) / (2 * st), s = clamp(0.55 + (-gx + -gz) * 3.0, 0.1, 1.2), e = (g(i, j) - mn) / (mx - mn + 1);
+  const o = (j * N + i) * 4; img.data[o] = 255 * clamp((0.35 + 0.55 * e) * s, 0, 1); img.data[o + 1] = 255 * clamp((0.2 + 0.4 * e) * s, 0, 1); img.data[o + 2] = 255 * clamp((0.13 + 0.3 * e) * s, 0, 1); img.data[o + 3] = 255; }
+ const off = document.createElement('canvas'); off.width = off.height = N; off.getContext('2d').putImageData(img, 0, 0);
+ mini = { cx, cz, half, img: off, mn, mx };
+}
+function paintMini() {
+ if (!mini) return; const W = miniCv.width; mctx.imageSmoothingEnabled = true; mctx.drawImage(mini.img, 0, 0, W, W);
+ const px = ((P.x - mini.cx) / mini.half * 0.5 + 0.5) * W, pz = ((P.z - mini.cz) / mini.half * 0.5 + 0.5) * W;
+ mctx.save(); mctx.translate(px, pz); mctx.rotate(-P.yaw); mctx.fillStyle = '#ffd2a8'; mctx.strokeStyle = '#000'; mctx.lineWidth = 2;
+ mctx.beginPath(); mctx.moveTo(0, -14); mctx.lineTo(8, 9); mctx.lineTo(0, 4); mctx.lineTo(-8, 9); mctx.closePath(); mctx.stroke(); mctx.fill(); mctx.restore();
+ mctx.font = '600 20px system-ui'; mctx.fillStyle = 'rgba(255,240,230,.85)'; mctx.fillText('N', W / 2 - 7, 22);
+ const km = mini.half * 2 / 1000; mctx.font = '16px system-ui'; mctx.fillText(fmt(km) + ' km across', 10, W - 12);
+}
+const CARD = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+function updateHud(m24, gr) {
+ const g = geoOf(P.x, P.z), head = ((-P.yaw * R2D) % 360 + 360) % 360, lt = ltst(m24, g.lon), sunEl = Math.asin(clamp(U.uSun.value.y, -1, 1)) * R2D;
+ const above = P.y - gr, press = 6.1 * Math.exp(-gr / 11100);
+ const title = here.id ? `${SITES[here.id].name} <span class="mut">· ${SITES[here.id].sub}</span>` : here.name;
+ $('hud').innerHTML = `<div class="t">${title}</div>
+ <div class="row">${latS(g.lat)} ${lonS(g.lon)} · ground ${fmt(gr)} m${above > 3 ? ` · ${fmt(above)} m up` : ''}</div>
+ <div class="row">Heading ${fmt(head)}° ${CARD[Math.round(head / 45) % 8]} · ${hhmm(lt)} local solar time · sun ${sunEl.toFixed(0)}°</div>
+ <div class="row mut">Mars year ${m24.my} · Ls ${m24.Ls.toFixed(0)}° (${season(m24.Ls)}) · sol ${fmt(Math.floor(m24.msd))} MSD · ~${press.toFixed(1)} hPa</div>
+ ${here.id && Math.hypot(P.x, P.z) < 2000 ? `<div class="row mut sm" style="max-width:340px;margin-top:3px">${SITES[here.id].note}</div>` : ''}`;
+ if (document.activeElement !== $('tSl')) $('tSl').value = lt.toFixed(2); $('tTxt').textContent = hhmm(lt);
+}
+function updateGlobeTime() {
+ const m = mars24(simMs);
+ $('gTime').textContent = `Now on Mars: year ${m.my}, Ls ${m.Ls.toFixed(0)}° (${season(m.Ls)}), sol ${fmt(Math.floor(m.msd))} (Mars Sol Date). The lit side shows the real current daylight.`;
+}
+
+// ======================= frame =======================
+function resize() {
+ renderer.setSize(innerWidth, innerHeight, false);
+ gCam.aspect = sCam.aspect = innerWidth / innerHeight; gCam.updateProjectionMatrix(); sCam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+let last = performance.now(), gTimeT = 0;
+const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function frameGlobe(dt, now) {
+ if (gAnim) { const t = clamp((now - gAnim.t0) / gAnim.dur, 0, 1), e = easeIO(t); gLon = gAnim.a.lon + (gAnim.b.lon - gAnim.a.lon) * e; gLat = gAnim.a.lat + (gAnim.b.lat - gAnim.a.lat) * e; gDist = gAnim.a.d + (gAnim.b.d - gAnim.a.d) * e; if (t >= 1) gAnim = null; }
+ gCam.position.copy(gPos(gLat, gLon, gDist)); gCam.up.set(0, 1, 0); gCam.lookAt(0, 0, 0);
+ const sk = skyAt(simMs, 0, 0); gU.uSunG.value.copy(sk.sunBody);
+ const F = sk.F; gStars.matrix.set(F.X[0], F.X[1], F.X[2], 0, F.P[0], F.P[1], F.P[2], 0, -F.Y[0], -F.Y[1], -F.Y[2], 0, 0, 0, 0, 1); gStars.matrixWorld.copy(gStars.matrix);
+ const cp = gCam.position;
+ for (const m of marks) { const v = m.p.clone(), vis = v.dot(cp.clone().sub(v)) > 0.02 * gDist; v.project(gCam);
+  if (!vis || v.z > 1) { m.el.style.display = 'none'; continue; } m.el.style.display = ''; m.el.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; m.el.style.top = ((1 - v.y) / 2 * innerHeight) + 'px'; }
+ if ((gTimeT -= dt) <= 0) { gTimeT = 1; updateGlobeTime(); }
+ renderer.render(gScene, gCam);
+}
+function frameSurface(dt) {
+ // --- clipmap level placement (needs Lmin from previous ground estimate)
+ const alt = P.y - lastGround;
+ Lmin = clamp(Math.floor(Math.log2(Math.max(alt, 1) / 14)), 0, 9);
+ const sL = S0 * 2 ** Lmin, gr = hgt(P.x, P.z, sL); lastGround = gr;
+ // --- player
+ if (descent) {
+  descent.t += dt; let u = clamp(descent.t / descent.T, 0, 1); if (descent.skip) u = 1;
+  const k = (Math.exp(-6 * u) - Math.exp(-6)) / (1 - Math.exp(-6));
+  P.y = gr + 1.75 + (descent.a0 - 1.75) * k; P.pitch = (-70 + 66 * sstep(0.35, 1, u)) * D2R;
+  if (u >= 1) { descent = null; P.pitch = -4 * D2R; P.ground = true; }
+ } else {
+  let f = 0, s = 0, up = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1; if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+  if (keys.has('Space') || keys.has('KeyE')) up += 1; if (keys.has('KeyC') || keys.has('KeyQ') || keys.has('ControlLeft')) up -= 1;
+  f -= joy.y; s += joy.x;
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  if (P.fly) {
+   const sp = clamp((P.y - gr) * 0.9, 6, 6000) * (run ? 4 : 1), cp = Math.cos(P.pitch), sp2 = Math.sin(P.pitch);
+   P.x += (fx * cp * f + rx * s) * sp * dt; P.z += (fz * cp * f + rz * s) * sp * dt; P.y += (sp2 * f + up) * sp * dt;
+   P.y = Math.max(P.y, gr + 1.75);
+  } else {
+   const sp = run ? 6 : 1.6, l = Math.hypot(f, s) || 1;
+   P.x += (fx * f + rx * s) / Math.max(1, l) * sp * dt; P.z += (fz * f + rz * s) / Math.max(1, l) * sp * dt;
+   P.vy -= G_MARS * dt; P.y += P.vy * dt;
+   const g2 = hgt(P.x, P.z, sL) + 1.75; if (P.y <= g2) { P.y = g2; P.vy = 0; P.ground = true; } else if (P.y > g2 + 0.05) P.ground = false;
+  }
+ }
+ sCam.position.set(0, 0, 0); sCam.rotation.set(P.pitch, P.yaw, 0); sCam.updateMatrixWorld();
+ U.uCamY.value = P.y; U.uPix.value = sCam.fov * D2R / innerHeight;
+ const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(sCam.quaternion); U.uLamp.value.set(fwd.x, fwd.y, fwd.z, P.lamp ? 1 : 0);
+ // --- levels
+ const altNow = P.y - gr;
+ for (let L = 0; L < NL; L++) {
+  const lv = levels[L], s = lv.s; lv.ox = Math.round(P.x / (2 * s)) * 2 * s; lv.oz = Math.round(P.z / (2 * s)) * 2 * s;
+  lv.mesh.visible = L >= Lmin; lv.u.uOrigin.value.set(lv.ox, lv.oz); lv.u.uOrgRel.value.set(lv.ox - P.x, lv.oz - P.z);
+  rockU.uOrg.value[L].set(lv.ox, lv.oz); if (L < NL - 1) { const p = levels[L + 1]; lv.u.uOrigP.value.set(Math.round(P.x / (2 * p.s)) * 2 * p.s, Math.round(P.z / (2 * p.s)) * 2 * p.s); }
+  if (L > Lmin) { const f = levels[L - 1], hh = 64 * f.s, e = 1.5 * f.s; lv.u.uHole.value.set(f.ox - hh + e, f.oz - hh + e, f.ox + hh - e, f.oz + hh - e); }
+  else lv.u.uHole.value.set(1e9, 1e9, -1e9, -1e9);
+ }
+ rockU.uLmin.value = Lmin;
+ // --- rocks
+ const showRocks = altNow < 400; rockMeshes.forEach(m => m.visible = showRocks);
+ if (showRocks && Math.hypot(P.x - rockAnc.x, P.z - rockAnc.z) > 12) rebuildRocks(P.x, P.z);
+ rockU.uAnc.value.set(rockAnc.x, rockAnc.z); rockU.uAncRel.value.set(rockAnc.x - P.x, rockAnc.z - P.z);
+ // --- sky + time
+ const g = geoOf(P.x, P.z), m24 = updateSky(g.lat, g.lon);
+ // --- refresh height/shadow tiles: always when a level's grid moved, a couple per frame when only the sun moved
+ let sunBudget = 2;
+ for (let L = Lmin; L < NL; L++) { const lv = levels[L];
+  if (lv.ver !== layerVer || lv.ox !== lv.dox || lv.oz !== lv.doz) renderLevel(L);
+  else if (sunBudget > 0 && lv.sun.angleTo(U.uSun.value) > 0.004) { renderLevel(L); sunBudget--; } }
+ const el = $('earthLbl'), ep = skyNow.earth;
+ if (ep.y > 0.02 && sStars.material.uniforms.uK.value > 0.2) { const v = ep.clone().multiplyScalar(1000).applyMatrix4(sCam.matrixWorldInverse).applyMatrix4(sCam.projectionMatrix); if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) { el.hidden = false; el.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - v.y) / 2 * innerHeight) + 'px'; } else el.hidden = true; } else el.hidden = true;
+ // --- HUD
+ if ((hudT -= dt) <= 0) { hudT = 0.15; updateHud(m24, gr); drawMini(false); paintMini(); }
+ if (helpT > 0 && (helpT -= dt) <= 0) $('help').style.opacity = 0;
+ renderer.render(sScene, sCam);
+}
+function loop(now) {
+ const dt = Math.min(0.1, (now - last) / 1000); last = now; simMs += dt * 1000 * tSpeed;
+ if (mode === 'globe') frameGlobe(dt, now); else frameSurface(dt);
+ requestAnimationFrame(loop);
+}
+$('load').hidden = true;
+// compile the big surface shaders in the background while the globe is shown
+if (renderer.compileAsync) { renderer.compileAsync(passScene, passCam).catch(() => {}); renderer.compileAsync(sScene, sCam).catch(() => {}); }
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
