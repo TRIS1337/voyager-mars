@@ -229,7 +229,7 @@ const TB = {
     rho0: 65, hsAir: 15900, p0: 9200, clouds: { base: 48000, top: 70000, tex: '../textures/2k_venus_atmosphere.jpg', col: 0xe8c98a, fog: true } },
   // Earth: NOAA ETOPO 2022 heights (1 arc-minute, sea surface as the ground over the oceans) and NASA's Blue Marble
   // (December); real air (1.225 kg/m³, 8.5 km scale height) and a cloud layer from NASA's cloud map
-  earth: { R: 6371000, MU: 3.986004e14, data: '../../voyager-data/earth/data/', map2k: '../../voyager-data/earth/textures/2k_earth.jpg', map8k: '../../voyager-data/earth/textures/8k_earth.jpg',
+  earth: { R: 6371000, MU: 3.986004e14, data: '../../voyager-data/earth/data/', map2k: '../../voyager-data/earth/textures/2k_earth.jpg', map8k: '../../voyager-data/earth/textures/8k_earth.jpg', night: '../../voyager-data/earth/textures/8k_earth_night.jpg',
     air: 1, body: 3, atmo: ATMO_EARTH, ev: 0.55, ripples: false, hmin: -500, hmax: 8900, alb: 0.0, tNight: 2, tNoon: 24, day: 'local',
     rho0: 1.225, hsAir: 8500, p0: 101.3, clouds: { base: 2000, top: 9000, tex: '../textures/2k_earth_clouds.jpg', col: 0xffffff, alpha: true } },
 };
@@ -425,8 +425,10 @@ function cwUpdate(){
     }
   }
 }
+// night lights (Earth): NASA Black Marble 2016, lights only; a black 1x1 stand-in elsewhere
+const nightTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); nightTex.needsUpdate = true;
 const terrMat = new THREE.ShaderMaterial({
-  uniforms: Object.assign({ tCol: { value: colTex },
+  uniforms: Object.assign({ tCol: { value: colTex }, tNight: { value: nightTex }, uNight: { value: 0 },
     tWin: { value: CW.tex }, uWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uWinOn: { value: 0 }, tSite: { value: CW.stex }, uSite: { value: new THREE.Vector4(0, 0, 1, 1) }, uSiteOn: { value: 0 },
     tGS: { value: groundTex('sand_d.jpg', true) }, tGSn: { value: groundTex('sand_n.jpg') }, tGR: { value: groundTex('rock_d.jpg', true) }, tGRn: { value: groundTex('rock_n.jpg') },
     uTO: { value: new THREE.Vector3() }, uLampK: { value: 70 }, uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }, uLampOn: { value: 0 },
@@ -463,7 +465,7 @@ vec3 winCol(vec3 c, sampler2D t, vec4 w, float on, vec2 uv, float edge, float k)
   vec2 lc = clamp(l, 0.0, 1.0); vec3 s = texture2D(t, lc).rgb, sl = texture2D(t, lc, 3.0).rgb;
   float r = clamp(dot(s, vec3(0.3, 0.55, 0.15))/max(dot(sl, vec3(0.3, 0.55, 0.15)), 1e-4), 0.25, 4.0);
   s *= pow(r, k - 1.0); return mix(c, s, on*smoothstep(0.0, edge, e)); }
-uniform sampler2D tCol; uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLampOn; uniform float uLampK; varying vec3 vN; varying vec3 vDir; varying vec3 vRel;
+uniform sampler2D tCol; uniform sampler2D tNight; uniform float uNight; uniform vec3 uLampPos; uniform vec3 uLampDir; uniform float uLampOn; uniform float uLampK; varying vec3 vN; varying vec3 vDir; varying vec3 vRel;
 uniform sampler2D tSh0; uniform sampler2D tSh1; uniform vec2 uShOn; uniform vec2 uTx; uniform vec2 uBias; varying vec4 vS0; varying vec4 vS1; varying vec2 vSand;
 // sun shadows from two cascades: a sharp one round you, a wide one for cliffs and canyon walls
 float shTap(sampler2D m, vec2 uv, float z){ return step(z, unpackRGBAToDepth(texture2D(m, uv))); }
@@ -587,7 +589,10 @@ void main(){
   vec3 col = alb*(Ts*ndl*sh*uSunI*0.11 + skyAmb*uSunI*0.11);
   if (water > 0.0){ vec3 V = normalize(-vRel), Hh = normalize(V + uSunDir); float nh = max(dot(N, Hh), 0.0);
     float fr = 0.02 + 0.98*pow(1.0 - max(dot(N, V), 0.0), 5.0);                  // Fresnel: the sea mirrors the sky at grazing angles
-    col += water*(Ts*sh*uSunI*0.11*(pow(nh, 900.0)*60.0 + pow(nh, 60.0)*0.35)*fr*4.0 + uSkyCol*uSunI*0.11*fr*2.5); }
+    col += water*(Ts*sh*uSunI*0.11*(pow(nh, 900.0)*60.0 + pow(nh, 60.0)*0.35)*fr*4.0 + uSkyCol*uSunI*0.11*fr*2.5*day); }   // the sky it mirrors is dark at night
+  if (uNight > 0.0){                                     // city lights on the night side (sodium-orange, brightest cores whiter)
+    float nl = texture2D(tNight, uv).r, dk = 1.0 - smoothstep(-0.10, 0.04, dot(up, uSunDir));
+    col += mix(vec3(1.0, 0.62, 0.28), vec3(1.0, 0.88, 0.7), nl*nl)*pow(nl, 2.2)*uNight*dk*(1.0 - water); }
   vec3 T; vec3 L = scatter(vRel/dist, dist, T);
   // helmet lamp: a warm cone that falls off with distance
   if (uLampOn > 0.01){ vec3 Lv = uLampPos - vRel; float ld = length(Lv); vec3 Ln = Lv/ld;
@@ -3467,7 +3472,7 @@ Object.assign(SP, {
       note: 'The smallest planet and the closest to the Sun. No air: days above 400 °C, nights below −170 °C.' },
     venus: { name: 'Venus', R: 6051.8e3, GM: 3.24859e14, tex: '2k_venus_atmosphere.jpg', pole: [272.76, 67.16], W: [160.2, -1.4813688], atmo: [1.0, 0.85, 0.58, 1.0], deck: 300e3, k: 4, col: 0xe6c98f, sz: 0.75,
       note: 'Shrouded in sulphuric-acid cloud over a crushing CO₂ atmosphere; the surface is hotter than Mercury’s.' },
-    earth: { name: 'Earth', R: 6371e3, GM: 3.986004e14, tex: '2k_earth_daymap.jpg', clouds: '2k_earth_clouds.jpg', pole: [0, 90], W: [190.147, 360.9856235], atmo: [0.32, 0.58, 1.0, 1.5], glint: 1, deck: 400e3, k: 4.5, col: 0x4a86e0, sz: 0.8,
+    earth: { name: 'Earth', R: 6371e3, GM: 3.986004e14, tex: '2k_earth_daymap.jpg', clouds: '2k_earth_clouds.jpg', night: '2k_earth_night.jpg', pole: [0, 90], W: [190.147, 360.9856235], atmo: [0.32, 0.58, 1.0, 1.5], glint: 1, deck: 400e3, k: 4.5, col: 0x4a86e0, sz: 0.8,
       note: 'Home: the only world known to have life and open water. You hold at the space station’s height.' },
     moon: { name: 'Moon', R: 1737.4e3, GM: 4.9049e12, tex: '2k_moon.jpg', pole: [269.9949, 66.5392], W: [38.3213, 13.17635815], deck: 20e3, k: 6, col: 0xbdbab3, sz: 0.3,
       note: 'Earth’s Moon, 384,000 km out. Twelve people walked on it between 1969 and 1972.' },
@@ -3532,15 +3537,15 @@ void main(){ vUv = uv; vec4 wp = modelMatrix*vec4(position, 1.0); vP = wp.xyz; v
   gl_Position = projectionMatrix*viewMatrix*wp;
   #include <logdepthbuf_vertex>
 }`;
-const globeMat = (b, map, clouds) => new THREE.ShaderMaterial({
-  uniforms: { map: { value: map }, clouds: { value: clouds || map }, hasC: { value: clouds ? 1 : 0 }, sunD: { value: new THREE.Vector3(1, 0, 0) }, K: { value: 1 },
+const globeMat = (b, map, clouds, night) => new THREE.ShaderMaterial({
+  uniforms: { map: { value: map }, night: { value: night || map }, hasN: { value: night ? 1 : 0 }, clouds: { value: clouds || map }, hasC: { value: clouds ? 1 : 0 }, sunD: { value: new THREE.Vector3(1, 0, 0) }, K: { value: 1 },
     atmo: { value: new THREE.Vector4(...(b.atmo || [0, 0, 0, 0])) }, spin: { value: 0 }, glint: { value: b.glint || 0 },
     gasK: { value: b.gas ? 0.82 : 0 }, ringOn: { value: b.ring ? 1 : 0 }, ringN: { value: new THREE.Vector3(0, 1, 0) }, C: { value: new THREE.Vector3() }, Rr: { value: 1 } },
   vertexShader: GLOBE_VS,
   fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D map; uniform sampler2D clouds; uniform float hasC; uniform vec3 sunD; uniform float K; uniform vec4 atmo; uniform float spin; uniform float glint;
-uniform float gasK; uniform float ringOn; uniform vec3 ringN; uniform vec3 C; uniform float Rr;
+uniform sampler2D night; uniform float hasN; uniform float gasK; uniform float ringOn; uniform vec3 ringN; uniform vec3 C; uniform float Rr;
 varying vec3 vN; varying vec3 vP; varying vec2 vUv;
 float ringA(float r){ float a = r < 1.525 ? 0.10 + 0.12*smoothstep(1.24, 1.52, r) : r < 1.95 ? 0.62 + 0.3*smoothstep(1.53, 1.75, r) : r < 2.025 ? 0.04 : 0.5*(1.0 - 0.3*smoothstep(2.15, 2.27, r));
   return a*smoothstep(1.235, 1.25, r)*(1.0 - smoothstep(2.26, 2.27, r)); }
@@ -3559,6 +3564,7 @@ void main(){
     if (abs(dn) > 1e-4){ float t = -dot(q, ringN)/dn; if (t > 0.0) lit *= 1.0 - 0.9*ringA(length(q + sunD*t)/Rr); } }
   vec3 col = a*lit*K;
   if (gasK > 0.0) col *= mix(vec3(0.82, 0.72, 0.62), vec3(1.0), smoothstep(0.0, 0.5, mu));
+  if (hasN > 0.5){ float nl = texture2D(night, vUv).r; col += vec3(1.0, 0.66, 0.32)*pow(nl, 2.2)*(1.0 - smoothstep(-0.12, 0.03, ndl))*0.5; }   // cities on the night side
   col += ocean*pow(max(dot(reflect(-sunD, N), V), 0.0), 140.0)*K*0.9*step(0.0, ndl);        // sun glint on the sea
   float hz = clamp(pow(1.0 - mu, 2.5)*atmo.a*0.55, 0.0, 0.8)*(gasK > 0.0 ? 0.3 : 1.0);     // haze, thickest at the limb (thin on the giants: their limb darkens)
   col = mix(col, atmo.rgb*K*0.7*smoothstep(-0.15, 0.5, ndl), hz);
@@ -3610,8 +3616,9 @@ void main(){
 }`, side: THREE.DoubleSide, transparent: true, depthWrite: false });
 function makeGlobe(id){
   const b = SP.BODIES[id], load = f => SP.tl.load('../textures/' + f, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; });
-  const map = id === 'mars' ? SP.tl.load(TB.mars.map2k, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; }) : load(b.tex), clouds = b.clouds ? load(b.clouds) : null;
-  const g = { mesh: new THREE.Mesh(SP.geo, globeMat(b, map, clouds)), shell: null, ring: null, spin: 0 };
+  const map = id === 'mars' ? SP.tl.load(TB.mars.map2k, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; }) : load(b.tex), clouds = b.clouds ? load(b.clouds) : null,
+    night = b.night ? SP.tl.load('../textures/' + b.night, t => { t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; }) : null;
+  const g = { mesh: new THREE.Mesh(SP.geo, globeMat(b, map, clouds, night)), shell: null, ring: null, spin: 0 };
   g.mesh.frustumCulled = false; g.mesh.renderOrder = 1; SP.group.add(g.mesh);
   if (b.atmo){ g.shell = new THREE.Mesh(SP.geo, shellMat(b)); g.shell.frustumCulled = false; g.shell.renderOrder = 2; SP.group.add(g.shell);
     if (id === 'earth') g.shell.material.uniforms.Hs.value = 0.009; }
@@ -3718,6 +3725,9 @@ function terrainSwitch(id){
   const U = terrMat.uniforms; U.uWinOn.value = 0; U.uSiteOn.value = 0; CW.tc = -1; CW.site = null; CW.sites = null; CW.imgs.clear();
   fetch(DATA + 'c256/sites.json').then(r => r.ok ? r.json() : null).then(j => { if (TERR === id) CW.sites = j; }).catch(() => {});
   loadTerrMap(b);
+  U.uNight.value = 0;
+  if (b.night){ const want = TERR; new THREE.TextureLoader().load(b.night, t => { if (TERR !== want) return; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+    U.tNight.value = t; U.uNight.value = 0.9; }); }
   U.uBody.value = b.body ?? (b.air ? 0 : 1); atmoU.uRP.value = b.R; atmoU.uAir.value = b.air; setAtmo(b.atmo); U.uEarthL.value.set(0, 0, 0);
   if (b.body === 3) U.uAlbK.value = 0.55;                          // Blue Marble is a brightened visual product: desert ~0.3 albedo, forest ~0.1
   U.uAlbM.value = b.alb || 0.12; U.uAlbC.value = b.albC ?? 1;

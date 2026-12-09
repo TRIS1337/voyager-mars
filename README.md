@@ -128,7 +128,8 @@ from 1980 to 2100. The classic Voyager 1 view (light-day sphere, radio-signal an
     Earth's at the ground (the ship's drag follows it), the sulphuric-acid deck from 48 to 70 km: sunlit cloud tops above,
     blind fog inside, and below a shadowless orange overcast like the Venera photos.
   - Earth: NOAA ETOPO 2022 (1 arc-minute, sea level as the ground over the oceans) and NASA's Blue Marble (December):
-    blue Rayleigh sky, oceans with sun glint, a cloud layer from NASA's cloud map, real air (1.225 kg/m³).
+    blue Rayleigh sky, oceans with sun glint, a cloud layer from NASA's cloud map, real air (1.225 kg/m³). At night
+    the cities glow sodium-orange from NASA's Black Marble 2016 (on the ground and on the globe seen from space).
 - **The giants and the Sun up close.** Jupiter wears Cassini's best global map (PIA07782, Dec 2000). Jupiter and Saturn
   darken toward the limb the way they really do (Minnaert law, k ≈ 0.8) instead of looking like painted balls, and
   Saturn's rings throw their shadow across its clouds. Inside ~0.5° the Sun becomes a globe: the photosphere with its
@@ -276,6 +277,8 @@ node tools/bin2png.js mars/data
 - **Moon frame and light:** IAU pole and spin of the Moon; earthshine scales with the real phase of Earth seen from there.
 - **Mercury, Venus, Earth:** see [voyager-data](https://github.com/TRIS1337/voyager-data) (MESSENGER, Magellan, NOAA
   ETOPO 2022, NASA Blue Marble; all public domain), cut by `tools/worlds/tile_body.py`.
+- **Earth at night:** NASA Earth Observatory, Black Marble 2016 (VIIRS night lights, 3 km grey map), public domain
+  (`voyager-data/earth/textures/8k_earth_night.jpg`, `textures/2k_earth_night.jpg`).
 - **Jupiter:** NASA/JPL/Space Science Institute, Cassini PIA07782 "Cassini's Best Maps of Jupiter (Cylindrical Map)",
   public domain (`textures/4k_jupiter_cassini.jpg`).
 - **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps) is procedural, not measured.
