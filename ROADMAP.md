@@ -133,14 +133,20 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [x] B3 (8 Dec 2026) Solar System map (M): 3D orbits, drag/zoom, click or 1-9 to pick, info panel (radius, a short note), Enter to warp; minimap bottom left; HUD shows the target and distance while away.
       Still to do: real sub-light cruising between warps.
 - [x] B5 Atmosphere rims (shell shader) on the bodies that have air; far bodies stay dots sized by magnitude.
-- [ ] B6 Merge the two pages: the Voyager 1 view becomes a mode of the explorer (its probes, light-day sphere and
+- [x] B6 Merge the two pages: the Voyager 1 view becomes a mode of the explorer (its probes, light-day sphere and
       time controls on the big map), so there is one app. For now the explorer links back to the Voyager page.
   - [x] B6a (8 Dec 2026) Voyager 1, Voyager 2, New Horizons, Pioneer 10 and 11 are on the explorer's map as warp
         targets (same asymptote model as the Voyager page; Voyager 1 anchored at one light-day from Earth on
         18 Nov 2026), with heading lines and the one-light-day sphere. Within 300 km the probe's model is drawn, dish
         toward Earth; the HUD and banner give the distance from the Sun and the radio light time. Tested: Mars →
         Voyager 1 warp, distances match the Voyager page (172.58 AU from the Sun, 173.39 AU / 24.0 h from Earth).
-  - [ ] B6b Time controls on the big map; the front page opens the explorer (the old view kept as a mode).
+  - [x] B6b (9 Dec 2026) Time controls on the big map (date, −1 year/s … +1 year/s, pause, Now; [ and ] keys), kept to
+        1980-2100; each probe shows only after its last planetary flyby (when the straight coast holds), so New
+        Horizons appears in 2016. The front page now opens the explorer; the classic view lives on at voyager.html.
+  - [x] Polish (9 Dec 2026): rocks only within 400 m of the ground in flight (the 0.25 s rebuild up to 1.5 km gave a
+        regular 40 ms stutter: p95 38.8 → 21.9 ms flying at 1.3 km over Gale); no per-rock allocations; a soft lens
+        vignette and a 1/255 dither in the last pass (no banding in the sky); the 38 m ground mottle toned down
+        (it read as blotches from the air).
 - [ ] B4 Generic planet module: any body with a heightmap gets the same quadtree (Mars code becomes "Body").
 
 ## Later (phase C: Earth and the Moon)

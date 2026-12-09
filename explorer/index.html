@@ -77,6 +77,9 @@ body.cockpit #hud{display:none}
 #spGo:hover{background:#ffb27a}
 #spClose{all:unset;cursor:pointer;color:var(--dim);padding:7px 8px}
 #spVoy{color:#9fc4ff;font-size:12px;text-decoration:none}
+#spTime{flex-wrap:wrap}#spDate{font:12px 'JetBrains Mono',monospace;color:#e2d6c8;min-width:132px}
+#spRate{background:rgba(255,255,255,.07);color:#f3e9dc;border:1px solid rgba(255,255,255,.14);border-radius:6px;font:12px Barlow,sans-serif;padding:4px 6px;color-scheme:dark}
+#spNow{all:unset;cursor:pointer;color:#f3e9dc;border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:3px 10px;font:12px Barlow,sans-serif}#spNow:hover{background:rgba(255,255,255,.08)}
 #warpFx{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 28%,rgba(70,120,255,.2) 62%,rgba(6,12,38,.85) 100%);z-index:1}
 #warpFlash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#eef4ff;transition:opacity .9s ease-out;z-index:4}
 #warpFlash.on{opacity:.92;transition:none}
@@ -109,8 +112,10 @@ body.mapOpen #hud,body.mapOpen #sites,body.mapOpen #net,body.mapOpen #hint{displ
   <div class="t">Warp drive · pick a world (1-9) · drag to turn the map</div>
   <div id="spList"></div>
   <div id="spInfo"></div>
+  <div class="t" style="margin-top:10px">Time · [ ] slower / faster · Y now</div>
+  <div class="r" id="spTime"><span id="spDate">—</span><select id="spRate" aria-label="Time speed"></select><button id="spNow">Now</button></div>
   <div class="r"><button id="spGo">Warp</button><button id="spClose">Close (M)</button></div>
-  <a id="spVoy" href="../index.html" target="_top">Voyager 1 mission view ↗</a>
+  <a id="spVoy" href="../voyager.html" target="_top">Classic Voyager 1 view (light-day sphere, signal animation) ↗</a>
 </div>
 <div id="warpFx"></div><div id="warpFlash"></div>
 <div id="err"></div>
@@ -130,7 +135,7 @@ addEventListener('error', e => err(String(e.message || e)));
 const R_MARS = 3396000, MU_MARS = 4.2828e13, D2R = Math.PI / 180;
 let R = R_MARS, MU = MU_MARS;
 let BODY = { id: 'mars', name: 'Mars' };            // where you are: 'mars', another world's id, or 'transit' (in warp)
-const SP = { ready: false };                        // the Solar System module (filled in near the end)
+const SP = { ready: false, CRAFT: {} };                        // the Solar System module (filled in near the end)
 const N = 32, MAXL = 17, SPLIT_MAX = 1.9;          // grid per chunk, deepest level (~1.3 m spacing), split distance factor
 let SPLIT = SPLIT_MAX;                              // lowered at run time on slow GPUs (fewer, coarser chunks), raised back when fast
 const DATA = '../mars/data/';
@@ -158,8 +163,15 @@ const blBlur = blMat({ t: { value: null }, dir: { value: new THREE.Vector2() } }
     c += (texture2D(t, vUv + dir*1.3846154).rgb + texture2D(t, vUv - dir*1.3846154).rgb)*0.3162162;
     c += (texture2D(t, vUv + dir*3.2307692).rgb + texture2D(t, vUv - dir*3.2307692).rgb)*0.0702703;
     gl_FragColor = vec4(c, 1.0); }`);
-const blAdd = blMat({ a: { value: null }, b: { value: null }, s: { value: 0.35 } }, `uniform sampler2D a; uniform sampler2D b; uniform float s; varying vec2 vUv;
-  void main(){ gl_FragColor = vec4((texture2D(a, vUv).rgb*0.55 + texture2D(b, vUv).rgb*0.45)*s, 1.0); }`, { transparent: true, blending: THREE.AdditiveBlending });
+// the last pass also does what a real camera lens does: a soft fall-off toward the corners (natural vignetting, ~15%),
+// and a 1/255 dither so the smooth dusty sky shows no 8-bit bands. Blend: frame * alpha + bloom.
+const blAdd = blMat({ a: { value: null }, b: { value: null }, s: { value: 0.35 }, asp: { value: 1.78 } }, `uniform sampler2D a; uniform sampler2D b; uniform float s; uniform float asp; varying vec2 vUv;
+  void main(){ vec2 q = (vUv - 0.5)*vec2(asp, 1.0); float d = length(q)/length(vec2(asp, 1.0)*0.5);
+    float vig = 1.0 - 0.16*smoothstep(0.35, 1.0, d)*smoothstep(0.35, 1.0, d);
+    float h = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // interleaved gradient noise
+    gl_FragColor = vec4((texture2D(a, vUv).rgb*0.55 + texture2D(b, vUv).rgb*0.45)*s + h/255.0, vig); }`,
+  { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
 function blPass(mat, target){ BL.quad.material = mat; renderer.setRenderTarget(target); renderer.render(BL.scene, BL.cam); }
 function blBlurPass(src, tmp){ const w = src.width, h = src.height;
   blBlur.uniforms.t.value = src.texture; blBlur.uniforms.dir.value.set(1 / w, 0); blPass(blBlur, tmp);
@@ -179,7 +191,7 @@ function bloom(){
   blBlurPass(A, Bt);
   blDown.uniforms.t.value = A.texture; blDown.uniforms.px.value.set(0.5 / A.width, 0.5 / A.height); blDown.uniforms.th.value = -1e4; blPass(blDown, C);   // 1/8 size
   blBlurPass(C, D); blBlurPass(C, D);
-  blAdd.uniforms.a.value = A.texture; blAdd.uniforms.b.value = C.texture;
+  blAdd.uniforms.a.value = A.texture; blAdd.uniforms.b.value = C.texture; blAdd.uniforms.asp.value = w / h;
   renderer.setRenderTarget(null); const ac = renderer.autoClear; renderer.autoClear = false; blPass(blAdd, null); renderer.autoClear = ac;
 }
 addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat && e.target.tagName !== 'INPUT'){ BL.on = !BL.on; banner(BL.on ? 'BLOOM ON' : 'BLOOM OFF', 'B to switch', 1.4); } });
@@ -385,7 +397,7 @@ void main(){
   float basalt = smoothstep(0.58, 0.78, 0.2*mid*fm + 0.4 + slope*1.6);
   alb = mix(alb, alb*vec3(0.52, 0.48, 0.47), basalt);
   alb *= mix(vec3(1.0), vec3(1.10, 1.02, 0.94), smoothstep(0.35, 0.7, mid)*fm);   // brighter, yellower dust drifts
-  alb *= 1.0 + (sm - 0.5)*0.4*fm + (fine - 0.5)*0.35*ff;
+  alb *= 1.0 + (sm - 0.5)*0.26*fm + (fine - 0.5)*0.35*ff;                       // (gentle: stronger reads as cloudy blotches from the air)
   alb = mix(alb, alb*vec3(0.62, 0.58, 0.56), smoothstep(0.12, 0.4, slope));       // steep ground shows rock
   // layered cliffs: steep walls show the sedimentary and lava beds as bands by true elevation (thick beds ~120 m,
   // thin ones ~8 m that fade with distance), bent a little so they do not look ruled
@@ -1185,7 +1197,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyT' && !e.repeat){ sunOverride = null; timeOffset += (e.shiftKey ? -1 : 1) * 1.5 * 3600e3 * 1.0274912517; tickTime();
     const lon = dirLatLon(v3.norm(A.on ? A.pos : S.pos))[1]; banner(localTime(lon), (timeOffset ? 'time shifted ' + (timeOffset / 3600e3 / 1.0274912517).toFixed(1) + ' h' : 'now') + ' · Y: back to now', 1.6); }
   if (e.code === 'KeyF' && !e.repeat){ firstPerson = !firstPerson; banner(firstPerson ? (A.on ? 'HELMET VIEW' : 'COCKPIT VIEW') : 'CHASE VIEW', firstPerson && !A.on ? 'hold the right mouse button to look around · F to switch' : 'F to switch', 1.8); }
-  if (e.code === 'KeyY' && !e.repeat){ sunOverride = null; timeOffset = 0; tickTime(); banner('MARS TIME NOW', season(MT.Ls), 1.6); }
+  if (e.code === 'KeyY' && !e.repeat){ timeNow(); banner('MARS TIME NOW', season(MT.Ls), 1.6); }
   if (e.code.startsWith('Digit')){ const k = +e.code.slice(5); if (k >= 1 && k <= PLACES.length) goTo(PLACES[k - 1]); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1236,6 +1248,23 @@ function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverrid
 const sunDir = () => { if (BODY.id !== 'mars' && SP.ready) return SP.sun; const l = sunLon * D2R; return [Math.cos(SUN_DEC) * Math.cos(l), Math.sin(SUN_DEC), -Math.cos(SUN_DEC) * Math.sin(l)]; };
 // local true solar time at an east longitude, as "hh:mm"
 const localTime = lonE => { const h = ((MT.mst - (360 - lonE) / 15 + MT.eot / 15) % 24 + 24) % 24; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'); };
+// ---- the clock: real time by default; the map's time controls run it faster, slower, backward or pause it.
+// Kept within 1980-2100 (the planets' elements and the probes' straight-line coasting are good there).
+const RATES = [[-31557600, '−1 year / s'], [-2629800, '−1 month / s'], [-604800, '−1 week / s'], [-86400, '−1 day / s'], [-3600, '−1 hour / s'], [0, 'Paused'], [1, 'Real time'],
+  [60, '1 minute / s'], [3600, '1 hour / s'], [86400, '1 day / s'], [604800, '1 week / s'], [2629800, '1 month / s'], [31557600, '1 year / s']];
+const T_MIN = Date.UTC(1980, 0, 1), T_MAX = Date.UTC(2100, 0, 1);
+let timeRate = 1;
+function setRate(v){ timeRate = +v; sunOverride = null; const el = $('spRate'); if (el) el.value = String(timeRate); }
+function stepRate(k){ const i = RATES.findIndex(r => r[0] === timeRate); setRate(RATES[Math.max(0, Math.min(RATES.length - 1, i + k))][0]);
+  banner('TIME', RATES.find(r => r[0] === timeRate)[1] + ' · ' + fmtDate(Date.now() + timeOffset), 1.4); }
+function timeNow(){ timeOffset = 0; setRate(1); tickTime(); }
+function stepClock(dt){
+  if (timeRate === 1) return;
+  timeOffset += dt * 1000 * (timeRate - 1);
+  const lo = SP.ready && SP.CRAFT && SP.CRAFT[BODY.id] ? Math.max(T_MIN, (SP.CRAFT[BODY.id].from - 1970) * 31557600e3) : T_MIN;   // don't rewind past the probe you are beside
+  const t = Date.now() + timeOffset; if (t < lo || t > T_MAX){ timeOffset = Math.min(T_MAX, Math.max(lo, t)) - Date.now(); setRate(0); }
+}
+const fmtDate = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 const season = Ls => (Ls < 90 ? 'northern spring' : Ls < 180 ? 'northern summer' : Ls < 270 ? 'northern autumn' : 'northern winter') + ` · Ls ${Ls.toFixed(0)}°`;
 // start: Mars as it is right now. Over Olympus Mons if it is in daylight, otherwise over the afternoon side
 tickTime();
@@ -2051,7 +2080,7 @@ gltfLoader.then(l => l.loadAsync(new URL('models/rocks.glb', import.meta.url).hr
 }).catch(e => console.warn('rocks.glb not loaded, procedural rocks only', e));
 const allRockMeshes = rockMeshes.flat();
 const _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _rp = new THREE.Vector3(), _rc = new THREE.Color();
-const _rx = new THREE.Vector3(), _ry = new THREE.Vector3(), _rz = new THREE.Vector3(), _rb = new THREE.Matrix4();
+const _rx = new THREE.Vector3(), _ry = new THREE.Vector3(), _rz = new THREE.Vector3(), _rb = new THREE.Matrix4(), _rtx = new THREE.Vector3(), _rtz = new THREE.Vector3();
 function onRocks(m){
   RK.inflight--; const c = RK.cells.get(m.key); if (!c || m.gen !== RK.gen) return;
   c.st[m.tier] = 'ready'; c.c = [m.cx, m.cy, m.cz]; c.rocks[m.tier] = m.rocks; RK.dirty = true;
@@ -2059,7 +2088,7 @@ function onRocks(m){
 function rocksUpdate(dt){
   // where to put rocks: round you on foot, or under the ship when it is low
   let focus = null;
-  if (A.on) focus = A.pos; else if (S.agl < 1500){ const d = v3.norm(S.pos), g = groundAt(d); if (g !== null) focus = v3.mul(d, R + g); }
+  if (A.on) focus = A.pos; else if (S.agl < 400){ const d = v3.norm(S.pos), g = groundAt(d); if (g !== null) focus = v3.mul(d, R + g); }
   for (const m of allRockMeshes) m.visible = !!focus;
   if (!focus || workersReady < WN) return;
   if ((RK.t -= dt) <= 0){
@@ -2107,7 +2136,7 @@ function rebuildRocks(){
         _rx.set(1, 0, 0); if (Math.abs(_ry.x) > 0.9) _rx.set(0, 0, 1);
         _rz.crossVectors(_rx, _ry).normalize(); _rx.crossVectors(_ry, _rz).normalize();
         const yw = r[k + 7] * 2.7, cy = Math.cos(yw), sy = Math.sin(yw);
-        const tx = _rx.clone().multiplyScalar(cy).addScaledVector(_rz, sy), tz = _rz.clone().multiplyScalar(cy).addScaledVector(_rx, -sy);
+        const tx = _rtx.copy(_rx).multiplyScalar(cy).addScaledVector(_rz, sy), tz = _rtz.copy(_rz).multiplyScalar(cy).addScaledVector(_rx, -sy);
         _rb.makeBasis(tx, _ry, tz); _rq.setFromRotationMatrix(_rb);
         const s = sz * 1.15, sink = 0.12 * s * mesh.userData.h;                 // partly buried, like real float rocks
         _rp.set(ox + r[k] - _ry.x * sink, oy + r[k + 1] - _ry.y * sink, oz + r[k + 2] - _ry.z * sink);
@@ -2120,7 +2149,7 @@ function rebuildRocks(){
       _rx.set(1, 0, 0); if (Math.abs(_ry.x) > 0.9) _rx.set(0, 0, 1);
       _rz.crossVectors(_rx, _ry).normalize(); _rx.crossVectors(_ry, _rz).normalize();
       const yw = r[k + 7], cy = Math.cos(yw), sy = Math.sin(yw);
-      const tx = _rx.clone().multiplyScalar(cy).addScaledVector(_rz, sy), tz = _rz.clone().multiplyScalar(cy).addScaledVector(_rx, -sy);
+      const tx = _rtx.copy(_rx).multiplyScalar(cy).addScaledVector(_rz, sy), tz = _rtz.copy(_rz).multiplyScalar(cy).addScaledVector(_rx, -sy);
       _rb.makeBasis(tx, _ry, tz); _rq.setFromRotationMatrix(_rb);
       const half = 0.5 * [0.62, 0.78, 0.5, 0.7][sh] * 0.75 * sz;             // lift so the sunk base sits in the ground
       _rp.set(ox + r[k] + _ry.x * half, oy + r[k + 1] + _ry.y * half, oz + r[k + 2] + _ry.z * half);
@@ -2509,6 +2538,7 @@ function hud(){
     ['vertical', (S.vs >= 0 ? '+' : '') + S.vs.toFixed(S.agl < 2000 ? 1 : 0) + ' m/s'],
     ['above datum', fmtD(alt)], ['position', `${lat.toFixed(2)}° ${lon.toFixed(2)}°E`],
     ['local time', localTime(lon) + (timeOffset ? ' *' : '') + ' · Ls ' + MT.Ls.toFixed(0) + '°'],
+    ...(Math.abs(timeOffset) > 6e5 || timeRate !== 1 ? [['date', fmtDate(Date.now() + timeOffset).slice(0, 10) + (timeRate !== 1 ? ' · ' + RATES.find(r => r[0] === timeRate)[1] : '')]] : []),
     ['gravity', (MU / (v3.len(S.pos) ** 2)).toFixed(2) + ' m/s²'],
     ['mode', S.assist ? 'flight assist' : 'newtonian'], ['gear', S.gear > 0.95 ? 'down' : S.gear < 0.05 ? 'up' : 'moving'],
     ['fuel', `<span style="letter-spacing:-1px;color:${S.fuel < 15 ? '#ff8a5c' : '#9fd8ff'}">${'█'.repeat(Math.round(S.fuel / 10))}${'░'.repeat(10 - Math.round(S.fuel / 10))}</span> ${S.fuel.toFixed(0)} %${S.landed && S.fuel < 100 ? ' · refuelling' : ''}`],
@@ -2580,7 +2610,7 @@ function frame(now){
   try { run(dt); } catch (e){ err(String(e && e.stack || e)); }
 }
 function run(dt){
-  tickTime(); pollPad(dt);
+  stepClock(dt); tickTime(); pollPad(dt);
   // dynamic resolution: keep it smooth first, sharp second
   if (emaMs > 24 && pixScale > 0.5){ if (++slow > 40){ pixScale = Math.max(0.5, pixScale - 0.1); resize(); slow = 0; } } else slow = 0;
   if (emaMs < 13 && pixScale < pixMax){ if (++fast > 120){ pixScale = Math.min(pixMax, pixScale + 0.1); resize(); fast = 0; } } else fast = 0;
@@ -2870,6 +2900,8 @@ camQ.copy(S.q);
 requestAnimationFrame(frame);
 // opened from the solar-system page (in its frame): offer the way back
 if (window.parent !== window){ const b = $('bSpace'); b.hidden = false; b.onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); window.parent.postMessage({ type: 'mars-exit' }, '*'); }; }
+$('spVoy').onclick = e => { if (window.parent !== window){ e.preventDefault(); window.parent.postMessage({ type: 'mars-exit' }, '*'); } };   // inside the Voyager page: just close
+
 
 // ================================================================ the Solar System: other worlds, the system map, warp
 // One app for the whole Solar System. Mars keeps its full 1:1 terrain; the other planets and the Moon are globes at
@@ -3258,7 +3290,8 @@ function spMapRender(dt){
   const ALL = SP.ALL || SP.ORDER;
   for (const id of ALL) MAP.objs[id].position.copy(P[id]);
   for (const id of SP.CRAFTS || []){ const c = SP.CRAFT[id], g = c.trail.geometry, a = g.attributes.position;   // heading line ends at the probe
-    a.setXYZ(1, P[id].x, P[id].y, P[id].z); a.needsUpdate = true; }
+    a.setXYZ(1, P[id].x, P[id].y, P[id].z); a.needsUpdate = true; MAP.objs[id].visible = c.trail.visible = SP.craftOn(id); }
+  if (MAP.big){ const ds = fmtDate(Date.now() + timeOffset); if (ds !== MAP.dateS){ MAP.dateS = ds; $('spDate').textContent = ds; } }
   // where you are: at a world, or on the way between two
   const here = BODY.id === 'transit' ? P[W.from].clone().lerp(P[W.to], easeS(W.t / W.dur)) : P[BODY.id].clone();
   MAP.you.position.copy(here); MAP.you.quaternion.copy(MAP.cam.quaternion); MAP.you.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 260));
@@ -3280,7 +3313,7 @@ function spMapRender(dt){
   // names, clickable
   const v = new THREE.Vector3();
   for (const id of ALL){ const t = MAP.tags[id]; v.copy(P[id]).project(MAP.cam);
-    const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+    const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && (!SP.CRAFT[id] || SP.craftOn(id));
     t.style.display = on ? '' : 'none'; if (!on) continue;
     t.style.left = ((v.x + 1) / 2 * rc.width) + 'px'; t.style.top = ((1 - v.y) / 2 * rc.height) + 'px';
     t.classList.toggle('you', id === (BODY.id === 'transit' ? W.to : BODY.id)); t.classList.toggle('sel', id === MAP.sel); }
@@ -3288,7 +3321,8 @@ function spMapRender(dt){
 }
 function spList(){
   const here = BODY.id === 'transit' ? SP.warp.to : BODY.id, o = SP.H[here];
-  $('spList').innerHTML = (SP.ALL || SP.ORDER).map((id, i) => { const b = SP.BODIES[id], h = SP.H[id], d = Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2]);
+  if (MAP.sel && SP.CRAFT[MAP.sel] && !SP.craftOn(MAP.sel)) MAP.sel = null;
+  $('spList').innerHTML = (SP.ALL || SP.ORDER).filter(id => !SP.CRAFT[id] || SP.craftOn(id)).map((id, i) => { const b = SP.BODIES[id], h = SP.H[id], d = Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2]);
     return `<button data-id="${id}" class="${id === MAP.sel ? 'sel' : ''} ${id === here ? 'here' : ''}"><span><b>${i < 9 ? i + 1 : '·'}</b> ${b.name}</span><span>${id === here ? 'you are here' : d < 0.01 ? Math.round(d * AU / 1000).toLocaleString('en') + ' km' : d.toFixed(2) + ' AU'}</span></button>`; }).join('');
   for (const bt of $('spList').querySelectorAll('button')){ bt.onclick = () => spSelect(bt.dataset.id); bt.ondblclick = () => { spSelect(bt.dataset.id); spWarpSel(); }; }
   const s = MAP.sel && SP.BODIES[MAP.sel];
@@ -3296,7 +3330,7 @@ function spList(){
   $('spGo').textContent = s ? (MAP.sel === here ? 'You are here' : `Warp to ${s.name}  ⏎`) : 'Warp';
 }
 function spSelect(id){ MAP.sel = id; if (SP.BODIES[id] && SP.BODIES[id].craft) MAP.dist = Math.max(MAP.dist, 300); spList(); }   // the probes are far out: zoom out
-function spWarpSel(){ if (MAP.sel) spWarp(MAP.sel); }
+function spWarpSel(){ if (MAP.sel && (!SP.CRAFT[MAP.sel] || SP.craftOn(MAP.sel))) spWarp(MAP.sel); }
 function spMap(open){
   MAP.big = !!open; $('sysMap').classList.toggle('big', MAP.big); $('sysPanel').hidden = !MAP.big; document.body.classList.toggle('mapOpen', MAP.big);
   if (MAP.big){ if (document.pointerLockElement) document.exitPointerLock(); if (!MAP.sel) MAP.sel = BODY.id === 'mars' ? 'earth' : 'mars'; MAP.dist = 120; MAP.el = 0.75; spList(); }
@@ -3306,7 +3340,10 @@ function spMap(open){
   sm.addEventListener('pointermove', e => { if (!MAP.drag) return; MAP.az = MAP.drag[2] - (e.clientX - MAP.drag[0]) * 0.008; MAP.el = Math.max(-1.4, Math.min(1.45, MAP.drag[3] + (e.clientY - MAP.drag[1]) * 0.006)); });
   sm.addEventListener('pointerup', () => { MAP.drag = null; });
   sm.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); if (MAP.big) MAP.dist = Math.max(14, Math.min(320, MAP.dist * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: false });
-  $('spGo').onclick = () => spWarpSel(); $('spClose').onclick = () => spMap(false); }
+  $('spGo').onclick = () => spWarpSel(); $('spClose').onclick = () => spMap(false);
+  const rs = $('spRate'); for (const [v, t] of RATES){ const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); } rs.value = '1';
+  rs.onchange = () => { setRate(rs.value); rs.blur(); }; $('spNow').onclick = () => timeNow();
+  addEventListener('keydown', e => { if (e.repeat || e.target.tagName === 'INPUT') return; if (e.code === 'BracketLeft') stepRate(-1); if (e.code === 'BracketRight') stepRate(1); }); }
 // ---- the probes, the same as on the Voyager page: Voyager 1 and 2, New Horizons, Pioneer 10 and 11, coasting out on
 // their known headings (RA/Dec of the outbound direction) at their known speeds. Voyager 1 is anchored so it is exactly
 // one light-day from Earth on 18 Nov 2026 (NASA milestone); the others are good to about 1 AU. You can warp to each and
@@ -3315,15 +3352,15 @@ function spMap(open){
   const radecU = (ra, dec) => [Math.cos(dec * D2R) * Math.cos(ra * D2R), Math.cos(dec * D2R) * Math.sin(ra * D2R), Math.sin(dec * D2R)];
   const year = dtd => 2000.0014 + dtd / 365.25, LD = 86400 * 299792458 / AU;
   const DEFS = {
-    v1: { name: 'Voyager 1', ra: 258.21, dec: 12.06, v: 3.576, col: 0xf0cf7f, model: 'voyager',
+    v1: { name: 'Voyager 1', ra: 258.21, dec: 12.06, v: 3.576, from: 1981, col: 0xf0cf7f, model: 'voyager',
       note: 'The farthest human-made object, launched 5 Sep 1977; in interstellar space since 2012. Science data stopped arriving after 14 Nov 2026; NASA still hears its carrier signal.' },
-    v2: { name: 'Voyager 2', ra: 302.6, dec: -60.2, v: 3.236, r0: 119.0, y0: 2018.846, col: 0x9cc8ff, model: 'voyager',
+    v2: { name: 'Voyager 2', ra: 302.6, dec: -60.2, v: 3.236, r0: 119.0, y0: 2018.846, from: 1990, col: 0x9cc8ff, model: 'voyager',
       note: 'The only spacecraft to visit Uranus and Neptune; in interstellar space since 5 Nov 2018. Position good to ~1 AU.' },
-    nh: { name: 'New Horizons', ra: 285.6, dec: -20.8, v: 2.90, r0: 50.0, y0: 2021.29, col: 0xb8d6ff, model: 'nh',
+    nh: { name: 'New Horizons', ra: 285.6, dec: -20.8, v: 2.90, r0: 50.0, y0: 2021.29, from: 2016, col: 0xb8d6ff, model: 'nh',
       note: 'Flew past Pluto (14 Jul 2015) and Arrokoth (1 Jan 2019), now in the Kuiper Belt. Position good to ~1 AU.' },
-    p10: { name: 'Pioneer 10', ra: 78.6, dec: 26.0, v: 2.54, r0: 80.2, y0: 2003.06, col: 0xaab4c2, model: 'pioneer',
+    p10: { name: 'Pioneer 10', ra: 78.6, dec: 26.0, v: 2.54, r0: 80.2, y0: 2003.06, from: 1976, col: 0xaab4c2, model: 'pioneer',
       note: 'First across the asteroid belt and first to Jupiter (1973). Silent since 2003, coasting toward Taurus. ~1 AU.' },
-    p11: { name: 'Pioneer 11', ra: 282.6, dec: -8.6, v: 2.34, r0: 44.7, y0: 1995.75, col: 0xaab4c2, model: 'pioneer',
+    p11: { name: 'Pioneer 11', ra: 282.6, dec: -8.6, v: 2.34, r0: 44.7, y0: 1995.75, from: 1980, col: 0xaab4c2, model: 'pioneer',
       note: 'First to Saturn (1979). Silent since 1995. Position good to ~1 AU.' },
   };
   for (const [id, c] of Object.entries(DEFS)){
@@ -3334,6 +3371,7 @@ function spMap(open){
     SP.BODIES[id] = { name: c.name, craft: true, R: 4, GM: 0, k: 11, col: c.col, sz: 0.45, note: c.note };
   }
   SP.CRAFT = DEFS; SP.CRAFTS = Object.keys(DEFS); SP.ALL = SP.ORDER.concat(SP.CRAFTS);
+  SP.craftOn = id => year(SP.dtd || 0) >= DEFS[id].from;   // before its last flyby the coasting model doesn't hold: hidden
   SP.craftH = (id, dtd) => { const c = DEFS[id], r = c.r0 + c.v * (year(dtd) - c.y0); return c.dir.map(v => v * r); };
   // models (metres), built like the Voyager page's
   const MT2 = { white: new THREE.MeshStandardMaterial({ color: 0xeeeae2, roughness: 0.55, side: THREE.DoubleSide }), dark: new THREE.MeshStandardMaterial({ color: 0x2c2d31, roughness: 0.7, metalness: 0.25 }),
@@ -3380,7 +3418,7 @@ function spMap(open){
     for (const id of SP.CRAFTS){
       let o = SP.craftObj[id]; const rel = toScene(eclToEq(H[id].map((v, i) => v - H[oid][i]))).map(v => v * AU);
       const off = [rel[0] - camPos[0], rel[1] - camPos[1], rel[2] - camPos[2]], d = Math.hypot(...off);
-      if (inWarp || d > 3e5){ if (o) o.visible = false; continue; }
+      if (inWarp || d > 3e5 || !SP.craftOn(id)){ if (o) o.visible = false; continue; }
       if (!o){ o = SP.craftObj[id] = MODELS[DEFS[id].model](); SP.group.add(o); }
       o.visible = true; o.position.set(off[0], off[1], off[2]);
       const e = toScene(eclToEq(H.earth.map((v, i) => v - H[id][i]))); _cq.set(e[0], e[1], e[2]).normalize(); o.quaternion.setFromUnitVectors(_up, _cq);

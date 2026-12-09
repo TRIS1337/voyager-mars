@@ -1,8 +1,10 @@
 # Voyager 1: One Light-Day Out — with a walkable Mars
 
 A 3D solar system in the browser (three.js) built around Voyager 1 reaching one light-day from Earth.
-Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole planet at 1:1 scale from NASA laser-altimeter
-(lidar) data, which you can fly from orbit to the ground in a small ship and then walk as an astronaut. There are no loading screens.
+The front page opens the **Mars Explorer**: the whole planet at 1:1 scale from NASA laser-altimeter (lidar) and USGS data,
+which you can fly from orbit to the ground in a small ship and then walk as an astronaut, with no loading screens. From its
+Solar System map (M) you can warp to the other planets, the Moon, and Voyager 1 and the other probes, and run the clock
+from 1980 to 2100. The classic Voyager 1 view (light-day sphere, radio-signal animation) is still there at `voyager.html`.
 
 ## Mars Explorer (explorer/)
 
@@ -125,13 +127,15 @@ Select Mars and press **Land on Mars** to open the **Mars Explorer**: the whole 
   - Dynamic resolution keeps the frame rate up.
   - Workers build terrain and rocks.
   - Finished chunks are uploaded a few per frame, within a 3 ms budget.
-  - Rocks are instanced (pebbles do not cast shadows).
+  - Rocks are instanced (pebbles do not cast shadows), and only placed on foot or with the ship within 400 m of the
+    ground (higher up a 1 m rock is under 2 px). Before, they were rebuilt every 0.25 s up to 1.5 km, which gave a
+    regular stutter in low flight.
   - Nothing is drawn while the tab or frame is hidden.
   - Measured at about 80 fps on the ground at Jezero (Windows, Chromium, 1.25× pixel ratio).
 
 Keys in flight: mouse (click to capture) steers, W/S thrust, Shift boost, Space/C up/down, A/D strafe, Q/E roll,
 X match velocity, Z brake, G gear, K landing assist (then 1-3 to pick a strip), V flight assist, T/Shift+T time ±1.5 h,
-Y back to now, F cockpit, B bloom, N planet names, 1-6 fly to a site, wheel camera distance,
+[ / ] run the clock slower / faster (−1 year/s … +1 year/s, also in the map panel), Y back to now, F cockpit, B bloom, N planet names, 1-6 fly to a site, wheel camera distance,
 M Solar System map (then click or 1-9 to pick, Enter to warp, Esc to close).
 On foot: WASD walk, Shift run, Space jump, L lamp, F helmet view (third person ↔ helmet), E back in the ship,
 1-6 back aboard and fly to a site.
@@ -145,9 +149,10 @@ Published copy (private to the owner): https://claude.ai/artifact/16ecqMBogbJxfB
 ## Folder layout
 
 ```
-index.html              Solar-system page (all code inline, ~75 KB)
+index.html              Front page: opens the explorer
+voyager.html            Classic Voyager 1 solar-system view (all code inline, ~75 KB); its Mars card opens the explorer
 textures/               Planet / Sun / Moon / ring textures (13 files, 5.9 MB)
-explorer/index.html     Mars Explorer (whole planet, 1:1), opened from the Mars card in a full-screen iframe
+explorer/index.html     Mars Explorer (whole planet, 1:1), the main app; also opened from voyager.html's Mars card
 explorer/terrain.worker.js  Terrain chunks and rocks, built in Web Workers from the MOLA data
 explorer/models/kestrel.glb  The ship's Blender-built detail parts (0.8 MB)
 tools/blender/build_kestrel.py  Builds kestrel.glb in Blender: blender -b --factory-startup --python tools/blender/build_kestrel.py
