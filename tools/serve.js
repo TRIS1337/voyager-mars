@@ -5,8 +5,10 @@ const types = { '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.png
 http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p.endsWith('/')) p += 'index.html';
-  const f = path.join(root, p);
-  if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
+  // /voyager-data/ is the data repository, cloned next to this one (as on GitHub Pages: tris1337.github.io/voyager-data/)
+  const dataRoot = path.resolve(root, '..', 'voyager-data'), isData = p.startsWith('/voyager-data/');
+  const base = isData ? dataRoot : root, f = path.join(base, isData ? p.slice('/voyager-data'.length) : p);
+  if (!f.startsWith(base)) { res.writeHead(403); return res.end(); }
   fs.readFile(f, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });

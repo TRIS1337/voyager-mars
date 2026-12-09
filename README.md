@@ -118,6 +118,22 @@ from 1980 to 2100. The classic Voyager 1 view (light-day sphere, radio-signal an
   earthshine on the night side from an Earth whose phase is the real one, 1.62 m/s² gravity, grey rocks, the real lunar
   local time and the ground temperature (+117 °C at noon, −173 °C at night) on the HUD. Only one world's terrain is in
   memory at a time; the warp hides the reload.
+- **Land on Mercury, Venus and Earth.** Their tiles live in a second repository,
+  [voyager-data](https://github.com/TRIS1337/voyager-data), served from the same site, so each world gets full-resolution
+  maps without passing GitHub Pages' 1 GB limit.
+  - Mercury: MESSENGER heights at 64 px/deg (~665 m) and the MDIS 250 m mosaic (six 256 px/deg colour sites: Caloris,
+    Rachmaninoff, Kuiper, Hokusai, Carnegie Rupes, Prokofiev). No air, a sun 6.7× brighter than at Earth (the eye
+    stops down), +430 °C at noon and −180 °C at night.
+  - Venus: Magellan altimetry (4.6 km) under its C3 radar mosaic. 92 bar, 464 °C day and night, air 65× denser than
+    Earth's at the ground (the ship's drag follows it), the sulphuric-acid deck from 48 to 70 km: sunlit cloud tops above,
+    blind fog inside, and below a shadowless orange overcast like the Venera photos.
+  - Earth: NOAA ETOPO 2022 (1 arc-minute, sea level as the ground over the oceans) and NASA's Blue Marble (December):
+    blue Rayleigh sky, oceans with sun glint, a cloud layer from NASA's cloud map, real air (1.225 kg/m³).
+- **The giants and the Sun up close.** Jupiter wears Cassini's best global map (PIA07782, Dec 2000). Jupiter and Saturn
+  darken toward the limb the way they really do (Minnaert law, k ≈ 0.8) instead of looking like painted balls, and
+  Saturn's rings throw their shadow across its clouds. Inside ~0.5° the Sun becomes a globe: the photosphere with its
+  measured limb darkening (redder and dimmer at the edge), granulation and faculae where they can be resolved, a glare
+  that is the eye's, and the stars drowned out by it.
 - **Flying.** C (held) looks back without turning the ship (as in Rocket League); Ctrl sinks. H engages the cruise drive:
   faster than the engines, slower than the warp, its speed set by the distance to the nearest surface (a third of it per
   second, up to 30 × light), so it races across empty space and eases off by itself as a world gets close; fly up to
@@ -196,6 +212,7 @@ tools/dem/tile_dem.py       Builds t64 + s256 from the USGS DEM; tools/dem/tile_
 moon/data/t16, t64, s256, c64, c256   The Moon in the same layout as Mars (LOLA heights, LROC WAC brightness)
 moon/textures/8k_moon.jpg   The Moon's brightness, whole globe, 8192×4096 (and 2k_moon_wac.jpg)
 tools/moon/tile_moon.py     Builds all the Moon files from the two USGS GeoTIFFs (see Data sources)
+tools/worlds/tile_body.py   Builds any world's files (heights + colour GeoTIFF/JPEG) into ../voyager-data/<world>/
 tools/serve.js          Tiny local web server (no dependencies)
 tools/mola_fetch.js     Downloads MOLA data: global 4 ppd map + 128 ppd site crops (HTTP range requests)
 tools/mola16.js         Downloads the 16 ppd global map and splits it into the 32 tiles
@@ -257,6 +274,10 @@ node tools/bin2png.js mars/data
   `Lunar_LRO_LROC-WAC_Mosaic_global_100m_June2013.tif`, 6 GB), public domain. It is a photo mosaic, so it carries some
   of its own lighting; the explorer takes only its brightness, scaled to a mean albedo of 0.12.
 - **Moon frame and light:** IAU pole and spin of the Moon; earthshine scales with the real phase of Earth seen from there.
+- **Mercury, Venus, Earth:** see [voyager-data](https://github.com/TRIS1337/voyager-data) (MESSENGER, Magellan, NOAA
+  ETOPO 2022, NASA Blue Marble; all public domain), cut by `tools/worlds/tile_body.py`.
+- **Jupiter:** NASA/JPL/Space Science Institute, Cassini PIA07782 "Cassini's Best Maps of Jupiter (Cylindrical Map)",
+  public domain (`textures/4k_jupiter_cassini.jpg`).
 - **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps) is procedural, not measured.
   Craters and dune fields are not invented; only the measured relief is there.
 - **Checked against published elevations** (Dec 2026, heights the explorer reads at each point vs NASA/MOLA values):

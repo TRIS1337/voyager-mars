@@ -159,7 +159,9 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [x] Losing the ship: ground impact, mid-air breakup piece by piece, entry pressure, the Sun (melts), gas giants (storm).
 - [x] A clean HUD: place + instrument cluster; Tab destinations, I details, F1 controls, one warning at a time.
 - [x] Map: click any world or any point in space and warp there; arrive in orbit; O circularises anywhere; Saturn's rings are solid.
-- [ ] Every planet and the Sun as close to 1:1 and real data as the site can hold (Pages limit 1 GB; Mars + Moon ~740 MB).
+- [ ] Every planet and the Sun as close to 1:1 and real data as the site can hold. Rocky worlds done (Mercury, Venus, Earth
+      in the voyager-data repository). Jupiter on Cassini's map; giants limb-darkened, Saturn's ring shadow; the Sun
+      a photosphere globe up close. Still possible: a finer Saturn map, Earth's night lights, Blue Marble 500 m.
 - [ ] Optimise.
 
 ## Later (phase C: Earth and the Moon)
@@ -167,7 +169,10 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
       black sky, sunlight for 1 AU, lunar photometry, earthshine with Earth's real phase, 1.62 m/s², grey rocks, the
       Moon-fixed frame (IAU pole/spin) so the sun, Earth and stars stand right; lunar local time and ground temperature.
       Better colour later: the Hapke-normalised WAC albedo mosaic has no baked-in shading (asked before using).
-- [ ] C2 Earth: elevation (e.g. GEBCO/SRTM tiles), blue Rayleigh sky, orange sunsets, oceans, clouds, city lights at night.
+- [x] C2 (9 Dec 2026) Earth: ETOPO 2022 heights (oceans at sea level), Blue Marble colour, blue Rayleigh sky, ocean glint,
+      a cloud layer, real air. City lights at night still to come.
+- [x] C4 (9 Dec 2026) Mercury (MESSENGER DEM + MDIS mosaic) and Venus (Magellan heights + radar, the cloud deck, 92 bar),
+      tiled by tools/worlds/tile_body.py into the second repository voyager-data.
 - [ ] C3 Landing sites list per body; astronaut gravity per body (Moon 0.16 g, Earth 1 g). Done for Mars and the Moon.
 
 ## Known gaps

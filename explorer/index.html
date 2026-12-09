@@ -208,10 +208,32 @@ const R_MARS = 3396000, MU_MARS = 4.2828e13, D2R = Math.PI / 180;
 let R = R_MARS, MU = MU_MARS;
 // the worlds with real surface data (B4/C1): the same terrain, sky, light and landing code runs on each. TERR is the one
 // whose terrain is loaded; only one is in memory at a time (the warp between them hides the reload).
+const ATMO_MARS = { hs: 11100, top: 90000, beta: [3.1e-5, 3.25e-5, 3.55e-5], red: [1, 1.25, 1.6], a: [0.95, 0.60, 0.34], b: [0.40, 0.62, 1.05], c: [0.10, 0.07, 0.05], ks: 0.022, sky: [0, 0, 0], direct: 1 };
+// Venus under its clouds: 92 bar of CO2, sulphuric-acid cloud deck 48-70 km; ~3 % of the sunlight gets down, all of it
+// diffuse and orange (Venera 13/14 colour images), no shadows, haze that hides the horizon a few tens of km out.
+const ATMO_VENUS = { hs: 15900, top: 70000, beta: [2.2e-5, 3.4e-5, 6.0e-5], red: [1, 1.5, 2.6], a: [1.0, 0.58, 0.26], b: [1.0, 0.72, 0.42], c: [0.16, 0.08, 0.03], ks: 0.02, sky: [0.050, 0.030, 0.013], direct: 0.0 };
+// Earth: Rayleigh (5.8, 13.5, 33.1 per Mm at sea level, 8 km scale height) plus a little haze; blue sky, white sun
+const ATMO_EARTH = { hs: 8000, top: 100000, beta: [5.8e-6, 13.5e-6, 33.1e-6], red: [1, 1, 1], a: [1.0, 1.0, 1.0], b: [1.6, 1.5, 1.4], c: [0.02, 0.025, 0.035], ks: 0.016, sky: [0.07, 0.10, 0.16], direct: 1 };
 const TB = {
-  mars: { R: R_MARS, MU: MU_MARS, data: '../mars/data/', map2k: '../mars/textures/2k_mars.jpg', map8k: '../mars/textures/8k_mars.jpg', air: 1, ripples: true, hmin: -8200, hmax: 21300 },
-  moon: { R: 1737400, MU: 4.9048695e12, data: '../moon/data/', map2k: '../moon/textures/2k_moon_wac.jpg', map8k: '../moon/textures/8k_moon.jpg', air: 0, ripples: false, hmin: -9200, hmax: 10800 },
+  mars: { R: R_MARS, MU: MU_MARS, data: '../mars/data/', map2k: '../mars/textures/2k_mars.jpg', map8k: '../mars/textures/8k_mars.jpg', air: 1, ripples: true, hmin: -8200, hmax: 21300,
+    rho0: 0.020, hsAir: 11100, p0: 0.6 },
+  moon: { R: 1737400, MU: 4.9048695e12, data: '../moon/data/', map2k: '../moon/textures/2k_moon_wac.jpg', map8k: '../moon/textures/8k_moon.jpg', air: 0, ripples: false, hmin: -9200, hmax: 10800,
+    alb: 0.12, tNight: -173, tNoon: 117, day: 'lunar' },
+  // the other worlds' maps live in the data repository (github.com/TRIS1337/voyager-data, served next to this site)
+  mercury: { R: 2439400, MU: 2.2032e13, data: '../../voyager-data/mercury/data/', map2k: '../../voyager-data/mercury/textures/2k_mercury.jpg', map8k: '../../voyager-data/mercury/textures/8k_mercury.jpg',
+    air: 0, ripples: false, hmin: -11000, hmax: 9200, alb: 0.142, albC: 0.55, tNight: -180, tNoon: 430, day: 'Mercury' },
+  // Venus: Magellan altimetry (4.6 km) and the C3-MIDR radar mosaic (2 km) as the ground's shades; real air (65 kg/m³
+  // at the surface, 92 bar, 464 °C day and night) and the sulphuric-acid cloud deck from 48 to 70 km
+  venus: { R: 6051000, MU: 3.24859e14, data: '../../voyager-data/venus/data/', map2k: '../../voyager-data/venus/textures/2k_venus.jpg', map8k: '../../voyager-data/venus/textures/8k_venus.jpg',
+    air: 1, body: 2, atmo: ATMO_VENUS, ripples: false, hmin: -3000, hmax: 11700, alb: 0.12, tNight: 464, tNoon: 464, day: 'Venus',
+    rho0: 65, hsAir: 15900, p0: 9200, clouds: { base: 48000, top: 70000, tex: '../textures/2k_venus_atmosphere.jpg', col: 0xe8c98a, fog: true } },
+  // Earth: NOAA ETOPO 2022 heights (1 arc-minute, sea surface as the ground over the oceans) and NASA's Blue Marble
+  // (December); real air (1.225 kg/m³, 8.5 km scale height) and a cloud layer from NASA's cloud map
+  earth: { R: 6371000, MU: 3.986004e14, data: '../../voyager-data/earth/data/', map2k: '../../voyager-data/earth/textures/2k_earth.jpg', map8k: '../../voyager-data/earth/textures/8k_earth.jpg',
+    air: 1, body: 3, atmo: ATMO_EARTH, ev: 0.55, ripples: false, hmin: -500, hmax: 8900, alb: 0.0, tNight: 2, tNoon: 24, day: 'local',
+    rho0: 1.225, hsAir: 8500, p0: 101.3, clouds: { base: 2000, top: 9000, tex: '../textures/2k_earth_clouds.jpg', col: 0xffffff, alpha: true } },
 };
+const airless = id => !!TB[id] && !TB[id].air;
 let TERR = 'mars';
 let BODY = { id: 'mars', name: 'Mars' };            // where you are: 'mars', another world's id, or 'transit' (in warp)
 const SP = { ready: false, CRAFT: {} };                        // the Solar System module (filled in near the end)
@@ -311,12 +333,16 @@ const INDEX = (() => {
 
 // ---------------------------------------------------------------- atmosphere model (GLSL, shared by ground and sky)
 const ATMO = `
-uniform vec3 uPlanet; uniform vec3 uSunDir; uniform float uSunI; uniform float uRP; uniform float uAir;   // body radius; 1 = Mars' air, 0 = none (the Moon)
+uniform vec3 uPlanet; uniform vec3 uSunDir; uniform float uSunI; uniform float uRP; uniform float uAir;   // body radius; air density scale (0 = none)
+// per world (TB[..].atmo): scale height, extinction at the datum, extra reddening of the low sun, and the scattered
+// colours (broad, near the sun, constant). Mars: dust, vertical optical depth ~0.35 (a clear-season sky)
+uniform float uHS; uniform float uTop; uniform vec3 uBeta; uniform vec3 uRed; uniform vec3 uPhA; uniform vec3 uPhB; uniform vec3 uPhC;
 #define RP uRP
-#define RA (uRP + 90000.0)
-const float HS = 11100.0;
-const vec3 BETA = vec3(3.1e-5, 3.25e-5, 3.55e-5);   // dust extinction at the datum: vertical optical depth ~0.35 (a clear-season sky)
-const float K_SCAT = 0.022;          // path radiance scale: from orbit the haze softens the ground but does not drown it
+#define RA (uRP + uTop)
+#define HS uHS
+#define BETA uBeta
+uniform float uKs; uniform vec3 uSkyCol; uniform float uDirect;   // haze scale; overcast sky light (Venus, Earth); direct sun share
+#define K_SCAT uKs                   // path radiance scale (Mars 0.022: from orbit the haze softens the ground but does not drown it)
 vec2 rsph(vec3 o, vec3 d, float rad){ vec3 oc = o - uPlanet; float b = dot(oc, d), c = dot(oc, oc) - rad*rad, h = b*b - c;
   if (h < 0.0) return vec2(-1.0); h = sqrt(h); return vec2(-b - h, -b + h); }
 float dens(float r){ return uAir*exp(-(r - RP)/HS); }
@@ -324,10 +350,10 @@ vec3 sunT(float r, float mu){                              // sunlight left afte
   float hz = -sqrt(max(0.0, 1.0 - (RP*RP)/(r*r)));
   float lit = smoothstep(hz - 0.015, hz + 0.01, mu);
   float od = dens(r)*HS/max(mu + 0.10, 0.025);
-  return exp(-BETA*od*vec3(1.0, 1.25, 1.6))*lit; }       // the low sun reddens through the dust
+  return exp(-BETA*od*uRed)*lit; }                        // the low sun reddens through the dust
 vec3 phaseCol(float mu){                                   // dust scatters butterscotch, but blue in a tight halo round the sun
   float f = pow(max(mu, 0.0), 8.0);
-  return mix(vec3(0.95, 0.60, 0.34), vec3(0.40, 0.62, 1.05), smoothstep(0.90, 0.997, mu))*(0.30 + 3.2*f) + vec3(0.10, 0.07, 0.05); }
+  return mix(uPhA, uPhB, smoothstep(0.90, 0.997, mu))*(0.30 + 3.2*f) + uPhC; }
 vec3 scatter(vec3 d, float tMax, out vec3 T){
   T = vec3(1.0); if (uAir <= 0.0) return vec3(0.0); vec2 ta = rsph(vec3(0.0), d, RA); if (ta.y < 0.0) return vec3(0.0);
   float t0 = max(ta.x, 0.0), t1 = min(ta.y, tMax); if (t1 <= t0) return vec3(0.0);
@@ -337,7 +363,13 @@ vec3 scatter(vec3 d, float tMax, out vec3 T){
     L += T*sunT(r, dot(q/r, uSunDir))*de*BETA*dt*ph; T *= exp(-BETA*de*dt); }
   return L*uSunI; }
 `;
-const atmoU = { uPlanet: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(1, 0, 0) }, uSunI: { value: 22 }, uRP: { value: 3396000 }, uAir: { value: 1 } };
+const atmoU = { uPlanet: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(1, 0, 0) }, uSunI: { value: 22 }, uRP: { value: 3396000 }, uAir: { value: 1 },
+  uHS: { value: 11100 }, uTop: { value: 90000 }, uBeta: { value: new THREE.Vector3() }, uRed: { value: new THREE.Vector3() },
+  uPhA: { value: new THREE.Vector3() }, uPhB: { value: new THREE.Vector3() }, uPhC: { value: new THREE.Vector3() },
+  uKs: { value: 0.022 }, uSkyCol: { value: new THREE.Vector3() }, uDirect: { value: 1 } };
+function setAtmo(m){ m = m || ATMO_MARS; const u = atmoU; u.uHS.value = m.hs; u.uTop.value = m.top; u.uBeta.value.set(...m.beta); u.uRed.value.set(...m.red);
+  u.uPhA.value.set(...m.a); u.uPhB.value.set(...m.b); u.uPhC.value.set(...m.c); u.uKs.value = m.ks; u.uSkyCol.value.set(...m.sky); u.uDirect.value = m.direct; }
+setAtmo(ATMO_MARS);
 
 // ---------------------------------------------------------------- terrain material
 const colTex = new THREE.TextureLoader().load(TB.mars.map2k, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; });
@@ -399,7 +431,7 @@ const terrMat = new THREE.ShaderMaterial({
     tGS: { value: groundTex('sand_d.jpg', true) }, tGSn: { value: groundTex('sand_n.jpg') }, tGR: { value: groundTex('rock_d.jpg', true) }, tGRn: { value: groundTex('rock_n.jpg') },
     uTO: { value: new THREE.Vector3() }, uLampK: { value: 70 }, uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }, uLampOn: { value: 0 },
     tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShOn: { value: new THREE.Vector2(0, 0) }, uTx: { value: new THREE.Vector2(1, 1) }, uBias: { value: new THREE.Vector2(0, 0) }, uSplitK: { value: SPLIT_MAX - 0.7 }, uNO: { value: new THREE.Vector2(0, 0) },
-    uBody: { value: 0 }, uAlbK: { value: 0.5 }, uEarthL: { value: new THREE.Vector3() } }, atmoU),
+    uBody: { value: 0 }, uAlbK: { value: 0.5 }, uAlbM: { value: 0.12 }, uAlbC: { value: 1 }, uEarthL: { value: new THREE.Vector3() } }, atmoU),
   vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 uniform mat4 uM0; uniform mat4 uM1; uniform float uSplitK; uniform vec2 uNO;
@@ -444,7 +476,7 @@ float shPCF(sampler2D m, vec4 s, float tx, float bias){
   return a/16.0; }
 float inBox(vec4 s){ vec3 c = s.xyz/s.w; vec2 e = min(c.xy, 1.0 - c.xy); return (c.z > 1.0) ? 0.0 : smoothstep(0.0, 0.08, min(e.x, e.y)); }
 uniform sampler2D tGS; uniform sampler2D tGSn; uniform sampler2D tGR; uniform sampler2D tGRn; uniform vec3 uTO;
-uniform float uBody; uniform float uAlbK; uniform vec3 uEarthL;    // 0 Mars, 1 the Moon; Moon albedo scale; earthshine (direction x strength)
+uniform float uBody; uniform float uAlbK; uniform float uAlbM; uniform float uAlbC; uniform vec3 uEarthL;    // 0 Mars, 1 the Moon; Moon albedo scale; earthshine (direction x strength)
 vec3 triCol(sampler2D t, vec3 P, vec3 w){ return texture2D(t, P.zy).rgb*w.x + texture2D(t, P.xz).rgb*w.y + texture2D(t, P.xy).rgb*w.z; }
 vec3 tnm(vec2 uv, float k){ return mix(texture2D(tGSn, uv).xyz, texture2D(tGRn, uv*0.8).xyz, k)*2.0 - 1.0; }
 vec3 triNrm(vec3 P, vec3 N, vec3 w, float k){            // tri-planar normal mapping, "whiteout" blend
@@ -502,10 +534,19 @@ void main(){
   // close up: real scanned ground (Poly Haven gravelly sand and dry rocky ground), projected along the three axes and
   // blended by the surface normal. It adds brightness detail and bumps only (the colour stays the map's), on sand
   // and dust the sand scan, on basalt patches and slopes the rocky one; it fades out by ~170 m.
-  if (uBody > 0.5){
+  if (uBody > 1.5){
+    // Venus and Earth: the map's own colour (Venus: Magellan radar brightness as basalt shades; Earth: Blue Marble),
+    // scaled to the world's mean albedo, with fine brightness variation below the map's pixels. Earth's water
+    // (the map's flat ocean blue) gets a deep-sea albedo and, below, the sun's glint.
+    vec3 tl = uBody < 2.5 ? vec3(dot(tx, vec3(0.3333)))*vec3(1.0, 0.95, 0.88) : tx;
+    alb = tl*uAlbK*(1.0 + (sm - 0.5)*0.18*fm + (fine - 0.5)*0.25*ff);
+    basalt = 0.0; sandF = 0.0;
+  } else if (uBody > 0.5){
     // the Moon: grey-brown regolith, its brightness straight from the LROC WAC map (scaled so the mean normal albedo is
     // ~0.12: maria ~0.07, highlands ~0.18), with the same fine brightness variation below the map's pixels
-    alb = vec3(dot(tx, vec3(0.3333)))*uAlbK*vec3(1.03, 1.0, 0.95)*(1.0 + (sm - 0.5)*0.2*fm + (fine - 0.5)*0.3*ff);
+    // uAlbC < 1 pulls the map toward its mean: Mercury's MDIS mosaic was shot at low sun and carries the craters' own
+    // shading, which the real lighting here would double
+    alb = vec3(uAlbM + (dot(tx, vec3(0.3333))*uAlbK - uAlbM)*uAlbC)*vec3(1.03, 1.0, 0.95)*(1.0 + (sm - 0.5)*0.2*fm + (fine - 0.5)*0.3*ff);
     basalt = 0.0; sandF = 0.0;
   }
   float gd = 1.0 - smoothstep(50.0, 170.0, dist);
@@ -513,7 +554,7 @@ void main(){
     vec3 Pg = (vRel + uTO)/2.5, w = pow(abs(N), vec3(6.0)); w /= w.x + w.y + w.z;
     float rk = clamp(basalt*0.9 + smoothstep(0.06, 0.25, slope) + (mid - 0.55)*0.8*fm, 0.0, 1.0)*(1.0 - sandF);
     vec3 det = mix(triCol(tGS, Pg, w), triCol(tGR, Pg*0.8, w), rk)*2.0;
-    det = mix(det, vec3(dot(det, vec3(0.3333))), uBody);                       // on the Moon the scans' brightness only
+    det = mix(det, vec3(dot(det, vec3(0.3333))), min(uBody, 1.0));             // elsewhere the scans' brightness only
     alb *= mix(vec3(1.0), det, gd);
     N = normalize(mix(N, triNrm(Pg, N, w, rk), gd));
   }
@@ -521,7 +562,13 @@ void main(){
   float ndl = max(dot(N, uSunDir), 0.0);
   float day = smoothstep(-0.25, 0.25, dot(up, uSunDir));
   vec3 skyAmb = vec3(0.42, 0.29, 0.20)*0.36*day*(0.6 + 0.4*dot(N, up))*uAir;     // the bright dusty sky fills the shadows (none on the Moon)
-  if (uBody > 0.5){                                                                  // the Moon: no sky, so shadows are black but for
+  float water = 0.0;
+  if (uBody > 1.5){                                                                  // Venus, Earth: the sky's own light; Venus has no direct sun
+    skyAmb = uSkyCol*day*(0.55 + 0.45*dot(N, up))/max(uSkyCol.r + uSkyCol.g + uSkyCol.b, 1e-4)*0.6*(uBody < 2.5 ? 0.5 : 0.3);
+    Ts *= uDirect;
+    if (uBody > 2.5){ float lum = dot(tx, vec3(0.3333));
+      water = smoothstep(0.55, 0.7, tx.b/(tx.r + tx.g + tx.b + 1e-4))*(1.0 - smoothstep(0.012, 0.03, lum)); }   // Blue Marble ocean: sRGB (2, 5, 20)
+  } else if (uBody > 0.5){                                                                  // the Moon: no sky, so shadows are black but for
     skyAmb = vec3(0.6, 0.7, 0.9)*length(uEarthL)*max(dot(N, normalize(uEarthL + 1e-6)), 0.0)   // earthshine
            + vec3(0.004)*day*(0.5 + 0.5*dot(N, up));                                 // and a little light bounced off sunlit ground
     // lunar photometry (lunar-Lambert, McEwen): regolith scatters back toward the sun, so the full Moon looks flat
@@ -536,7 +583,11 @@ void main(){
     float s0 = w0 > 0.0 ? shPCF(tSh0, vS0, uTx.x, uBias.x*(0.5 + 0.5*min(tn, 4.0))) : 1.0;
     sh = mix(mix(1.0, s1, w1), s0, w0);
   }
+  if (water > 0.0){ alb = mix(alb, vec3(0.012, 0.024, 0.045), water); N = normalize(mix(N, up, water)); ndl = max(dot(N, uSunDir), 0.0); }
   vec3 col = alb*(Ts*ndl*sh*uSunI*0.11 + skyAmb*uSunI*0.11);
+  if (water > 0.0){ vec3 V = normalize(-vRel), Hh = normalize(V + uSunDir); float nh = max(dot(N, Hh), 0.0);
+    float fr = 0.02 + 0.98*pow(1.0 - max(dot(N, V), 0.0), 5.0);                  // Fresnel: the sea mirrors the sky at grazing angles
+    col += water*(Ts*sh*uSunI*0.11*(pow(nh, 900.0)*60.0 + pow(nh, 60.0)*0.35)*fr*4.0 + uSkyCol*uSunI*0.11*fr*2.5); }
   vec3 T; vec3 L = scatter(vRel/dist, dist, T);
   // helmet lamp: a warm cone that falls off with distance
   if (uLampOn > 0.01){ vec3 Lv = uLampPos - vRel; float ld = length(Lv); vec3 Ln = Lv/ld;
@@ -1315,6 +1366,20 @@ const MOON_PLACES = [['Apollo 11 · Tranquility Base', 0.674, 23.473, 'moon'], [
 const MOON_FEATS = [['Mare Tranquillitatis', 8.5, 31.4], ['Mare Serenitatis', 28.0, 17.5], ['Mare Imbrium', 32.8, 344.4], ['Oceanus Procellarum', 18.4, 302.7], ['Mare Crisium', 17.0, 59.1],
   ['Mare Nubium', -21.3, 343.4], ['Mare Fecunditatis', -7.8, 51.3], ['Mare Nectaris', -15.2, 35.5], ['Mare Frigoris', 56.0, 1.4], ['Montes Apenninus', 18.9, 356.5],
   ['Mare Orientale', -19.4, 267.2], ['South Pole-Aitken basin', -53.0, 191.0], ['Clavius crater', -58.4, 345.9], ['Aristarchus crater', 23.7, 312.5], ['North pole', 89, 0], ['South pole', -89, 0]];
+// Mercury: MESSENGER's 665 m global DEM (64 px/deg) and 250 m mosaic
+const MERCURY_PLACES = [['Caloris Basin', 31.5, 162.7, 'mercury'], ['Rachmaninoff basin', 27.6, 57.6, 'mercury'], ['Kuiper crater', -11.35, 328.6, 'mercury'],
+  ['Hokusai crater', 57.8, 16.8, 'mercury'], ['Carnegie Rupes', 57.4, 305.5, 'mercury'], ['Prokofiev crater · polar ice', 85.8, 297.1, 'mercury']];
+const MERCURY_FEATS = [['Caloris Planitia', 31.5, 162.7], ['Rembrandt basin', -32.9, 87.9], ['Beethoven basin', -20.8, 236.0], ['Tolstoj basin', -16.3, 195.5],
+  ['Borealis Planitia', 73.4, 280.0], ['Raditladi basin', 27.3, 119.1], ['Discovery Rupes', -53.3, 322.6], ['North pole', 89, 0], ['South pole', -89, 0]];
+// Venus: the landing sites are spread over Magellan's 4.6 km heights (no finer data exists for Venus)
+const VENUS_PLACES = [['Maat Mons', 0.5, 194.6, 'venus'], ['Maxwell Montes', 65.2, 3.3, 'venus'], ['Venera 13 landing site', -7.55, 303.69, 'venus'],
+  ['Sapas Mons', 8.5, 188.3, 'venus'], ['Lakshmi Planum', 68.6, 339.3, 'venus'], ['Sif Mons', 22.0, 352.4, 'venus']];
+const VENUS_FEATS = [['Ishtar Terra', 70.4, 27.5], ['Aphrodite Terra', -5.8, 104.8], ['Beta Regio', 25.3, 282.8], ['Alpha Regio', -22.0, 5.0], ['Atla Regio', 9.2, 200.1],
+  ['Lada Terra', -60.0, 20.0], ['North pole', 89, 0], ['South pole', -89, 0]];
+const EARTH_PLACES = [['Mount Everest', 27.988, 86.925, 'earth'], ['Grand Canyon', 36.1, 247.9, 'earth'], ['Kennedy Space Center', 28.573, 279.35, 'earth'],
+  ['Mount Fuji', 35.36, 138.73, 'earth'], ['Matterhorn · Alps', 45.976, 7.658, 'earth'], ['Rio de Janeiro', -22.95, 316.79, 'earth']];
+const EARTH_FEATS = [['Himalaya', 28.6, 84.0], ['Andes', -20.0, 291.0], ['Sahara', 23.4, 12.0], ['Amazon basin', -3.4, 297.0], ['Greenland', 72.0, 320.0],
+  ['Antarctica', -80.0, 0.0], ['Great Barrier Reef', -18.3, 147.7], ['Rocky Mountains', 44.0, 250.0], ['North pole', 89, 0], ['South pole', -89, 0]];
 let PLACES = MARS_PLACES;
 const MARS_FEATS = [['Hellas Planitia', -42.4, 70.5], ['Argyre Planitia', -49.7, 316.0], ['Utopia Planitia', 46.7, 117.5], ['Elysium Mons', 25.0, 147.2], ['Arsia Mons', -8.3, 239.9], ['Pavonis Mons', 1.5, 247.0], ['Ascraeus Mons', 11.9, 255.9], ['Syrtis Major', 8.4, 69.5], ['Acidalia Planitia', 46.7, 337.0], ['Meridiani Planum', -1.95, 354.47], ['Isidis Planitia', 12.9, 87.0], ['North polar cap', 85, 0], ['South polar cap', -85, 0]];
 let FEATS = MARS_FEATS;
@@ -1362,7 +1427,7 @@ let sunLon = 268, SUN_DEC = 11 * D2R;
 // the frame you are in: turning with Mars or the Moon on their surfaces (IAU pole and spin), fixed to the stars elsewhere
 function orientFrame(){
   if (BODY.id === 'mars') orientStars(MT.W);
-  else if (SP.ready && BODY.id === 'moon') bodyFrameQ(SP.BODIES.moon, starGroup.quaternion);
+  else if (SP.ready && TB[BODY.id]) bodyFrameQ(SP.BODIES[BODY.id], starGroup.quaternion);
   else if (SP.ready) starGroup.quaternion.copy(SP.qC);
 }
 function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverride ?? MT.subE; SUN_DEC = MT.dec * D2R;
@@ -1373,7 +1438,7 @@ const sunDir = () => { if (BODY.id !== 'mars' && SP.ready) return SP.sun; const 
 // local true solar time at an east longitude, as "hh:mm"
 const hhmm = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0');
 const sunLonNow = () => { const sd = sunDir(); return Math.atan2(-sd[2], sd[0]) / D2R; };     // subsolar east longitude
-const localTime = lonE => { if (BODY.id === 'moon') return hhmm(((12 + (lonE - sunLonNow()) / 15) % 24 + 24) % 24) + ' lunar';
+const localTime = lonE => { if (BODY.id !== 'mars' && TB[BODY.id]) return hhmm(((12 + (lonE - sunLonNow()) / 15) % 24 + 24) % 24) + ' ' + TB[BODY.id].day;
   const h = ((MT.mst - (360 - lonE) / 15 + MT.eot / 15) % 24 + 24) % 24; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'); };
 // ---- the clock: real time by default; the map's time controls run it faster, slower, backward or pause it.
 // Kept within 1980-2100 (the planets' elements and the probes' straight-line coasting are good there).
@@ -1412,7 +1477,7 @@ addEventListener('keydown', e => {
   banner('MATCHING VELOCITY · ' + b.name.toUpperCase(), b.moon ? `${(b.d / 1000).toFixed(0)} km away · assist now keeps station with ${b.name}` : 'stopping over the ground · Z brakes too', 2);
 });
 // atmosphere density for drag and heating
-const rho = alt => BODY.id !== 'mars' || alt > 120000 ? 0 : 0.020 * Math.exp(-alt / 11100);
+const rho = alt => { const t = TB[BODY.id]; return !t || !t.rho0 || alt > t.hsAir * 12 ? 0 : t.rho0 * Math.exp(-Math.max(alt, -3000) / t.hsAir); };
 
 // gamepad (standard mapping). Sticks are read as analog; buttons and triggers act as the keys they stand for, sent
 // as key events only when they change, so the keyboard keeps working alongside.
@@ -1599,7 +1664,9 @@ function insUpdate(dt){
   if (A.on){ const el = v3.len(A.pos) - R; altL = 'Elevation'; alt = fmtD(el); spd = A.spd.toFixed(1) + ' m/s'; vsL = 'Oxygen'; vs = A.o2.toFixed(0); vsU = '%'; }
   else {
     const a = v3.len(S.pos) - R, agl = BODY.id === TERR && S.agl < 50000;
-    altL = BODY.id === 'transit' ? 'Warp' : agl ? 'Above ground' : 'Altitude'; alt = BODY.id === 'transit' ? '—' : fmtD(Math.max(0, agl ? S.agl : a));
+    const sb = SP.BODIES && SP.BODIES[BODY.id], craft = sb && sb.craft, sunR = SP.obs ? Math.hypot(...SP.obs) : 0;
+    altL = BODY.id === 'transit' ? 'Warp' : craft ? 'From the Sun' : agl ? 'Above ground' : 'Altitude';
+    alt = BODY.id === 'transit' ? '—' : craft ? (sunR < 0.1 ? Math.round((sunR * AU - 695700e3) / 1000).toLocaleString('en') + ' km' : sunR.toFixed(sunR < 10 ? 3 : 1) + ' AU') : fmtD(Math.max(0, agl ? S.agl : a));
     spd = fmtV(v3.len(S.vel)); const v = S.vs || 0;
     vs = Math.abs(v) >= 1000 ? (v < 0 ? '−' : '+') + (Math.abs(v) / 1000).toFixed(1) : (v < 0 ? '−' : '+') + Math.abs(v).toFixed(Math.abs(v) < 100 ? 1 : 0); vsU = Math.abs(v) >= 1000 ? 'km/s' : 'm/s';
     if (S.gearDown && S.agl < 300 && BODY.id === TERR && !S.landed) cls = v > -3 ? 'ok' : v > -7 ? 'am' : 'bad';
@@ -1653,12 +1720,52 @@ function orbitStart(){
   ORB.on = !ORB.on; ORB.t = 0; if (ORB.on){ S.assist = false; apOff(); if (CR.on) cruiseOff(); banner('CIRCULARISING', `burning to ${fmtV(v3.len(orbitVel()))} · O cancels`, 2.4); }
 }
 addEventListener('keydown', e => { if (e.code === 'KeyO' && !e.repeat && e.target.tagName !== 'INPUT') orbitStart(); });
+// ---------------------------------------------------------------- cloud decks (Venus, Earth): a sphere at the cloud
+// tops, lit by the sun from above; from inside the deck a fog; from below a bright overcast with no sun in it
+const CD = { mesh: null, id: null };
+function cloudDeck(dt){
+  const t = TB[TERR], c = t && t.clouds, on = !!c && BODY.id === TERR;
+  if (!on){ if (CD.mesh) CD.mesh.visible = false; return; }
+  if (CD.id !== TERR){
+    if (!CD.mesh){
+      CD.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, uSun: { value: new THREE.Vector3() }, uI: { value: 22 },
+        uIn: { value: 0 }, uCol: { value: new THREE.Color() }, uA: { value: 1 }, uAlphaTex: { value: 0 } }, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+        vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec3 vN; varying vec2 vUv; void main(){ vN = normalize(position); vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0);
+#include <logdepthbuf_vertex>
+}`,
+        fragmentShader: `#include <logdepthbuf_pars_fragment>
+uniform sampler2D tC; uniform vec3 uSun; uniform float uI; uniform float uIn; uniform vec3 uCol; uniform float uA; uniform float uAlphaTex; varying vec3 vN; varying vec2 vUv;
+void main(){
+#include <logdepthbuf_fragment>
+  vec3 tx = texture2D(tC, vUv).rgb; float mu = dot(vN, uSun), day = smoothstep(-0.12, 0.2, mu);
+  vec3 above = tx*uCol*(max(mu, 0.0)*0.9 + 0.02*day)*uI*0.11;                         // cloud albedo ~0.75-0.9
+  vec3 below = uCol*vec3(1.0, 0.78, 0.5)*day*uI*0.11*0.06;                             // the overcast seen from underneath
+  float lum = dot(tx, vec3(0.3333));
+  if (uAlphaTex > 0.5){ above = uCol*(max(mu, 0.0)*0.85 + 0.03*day)*uI*0.11; below = uCol*vec3(0.62, 0.65, 0.7)*day*uI*0.11*0.35*(1.2 - lum); }
+  gl_FragColor = vec4(mix(above, below, uIn), uAlphaTex > 0.5 ? smoothstep(0.25, 0.8, lum)*0.95 : uA*(0.85 + 0.15*length(tx)));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}` }));
+      CD.mesh.frustumCulled = false; CD.mesh.renderOrder = 2; CD.mesh.quaternion.identity(); scene.add(CD.mesh);
+    }
+    CD.id = TERR; const u = CD.mesh.material.uniforms;
+    new THREE.TextureLoader().load(c.tex, tx => { tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = THREE.RepeatWrapping; u.tC.value = tx; });
+    u.uCol.value.set(c.col); u.uAlphaTex.value = c.alpha ? 1 : 0;
+  }
+  const u = CD.mesh.material.uniforms, rc = R + c.top, camR = v3.len(camPos);
+  CD.mesh.visible = !!u.tC.value; CD.mesh.position.set(-camPos[0], -camPos[1], -camPos[2]); CD.mesh.scale.setScalar(rc);
+  u.uSun.value.set(...sunDir()); u.uI.value = atmoU.uSunI.value; u.uIn.value = camR < rc ? 1 : 0;
+  const ca = camR - R;                                                  // inside the deck: a fog that thickens to the middle
+  HZ.deck = c.fog && ca > c.base && ca < c.top ? Math.min(1, Math.min(ca - c.base, c.top - ca) / 4000) : 0;
+}
 // ---------------------------------------------------------------- dangers
 // Entry: more than ~60 kPa of dynamic pressure (e.g. 4 km/s at 5 km up on Mars) for over half a second tears the ship
 // up. The Sun: the hull's equilibrium temperature is 278 K / sqrt(distance in AU); it glows from ~900 K and melts at
 // 1,900 K (about 0.02 AU out). Gas giants: below ~1 % of their radius above the 1-bar cloud tops the winds and
 // lightning take over; under the cloud tops the ship is lost.
-const HZ = { q: 0, qT: 0, hull: 0, cloud: 0, msg: '' };
+const HZ = { q: 0, qT: 0, hull: 0, cloud: 0, msg: '', deck: 0 };
 const GAS_WHY = { jupiter: "a storm in Jupiter's ammonia clouds tore the ship apart · 600 km/h winds and lightning",
   saturn: "Saturn's equatorial jet, 1,800 km/h, ripped the ship apart", uranus: 'methane-ice winds at −200 °C shredded the ship',
   neptune: 'the fastest winds in the Solar System, 2,100 km/h, tore the ship apart' };
@@ -1682,6 +1789,7 @@ function hazards(dt){
       shipDie('breakup', `flew through Saturn's ${rr < 1.53 ? 'C' : rr < 1.95 ? 'B' : 'A'} ring: house-sized ice at ${fmtV(Math.sqrt(MU / (rr * R)))} · cross at the Cassini Division (1.95–2.03 R) or outside`); return; }
     HZ.ringH = h;
   } else HZ.ringH = null;
+  if (HZ.deck > 0){ HZ.cloud = Math.max(HZ.cloud, HZ.deck * 0.9); HZ.msg = HZ.msg || `IN THE CLOUDS · ${BODY.id === 'venus' ? 'SULPHURIC ACID DROPLETS' : 'WATER DROPLETS'} · NO VISIBILITY`; }
   if (b && b.gas){ const zone = 0.012 * R; HZ.cloud = Math.max(0, Math.min(1, 1 - alt / zone));
     if (HZ.cloud > 0) HZ.msg = `${b.name.toUpperCase()} CLOUDS · ${fmtD(alt)} ABOVE THE CLOUD TOPS · CLIMB`;
     if (alt < 0){ shipDie('storm', GAS_WHY[BODY.id]); return; } }
@@ -1706,14 +1814,14 @@ const FX = { n: 110, sp: [], i: 0 };
 // from burning insulation only where there is air to carry it)
 function fxSpawn(p, v, kind, s0, s1, life){
   if (kind === 'fire'){ s0 *= 0.5; s1 *= 0.45; life *= 0.5; }
-  if (kind === 'smoke' && BODY.id === 'moon') kind = 'dust';
+  if (kind === 'smoke' && airless(BODY.id)) kind = 'dust';
   const f = FX.sp[FX.i = (FX.i + 1) % FX.n]; Object.assign(f, { p: p.slice(), v: v.slice(), kind, s0, s1, life, age: 0 });
   const m = f.o.material; m.blending = kind === 'smoke' || kind === 'dust' ? THREE.NormalBlending : THREE.AdditiveBlending; m.toneMapped = kind === 'smoke' || kind === 'dust';
   m.needsUpdate = true; f.o.visible = true;
 }
 const _fc = new THREE.Color();
 function fxUpdate(dt){
-  const dc = BODY.id === 'moon' ? [0.34, 0.33, 0.31] : [0.5, 0.34, 0.22];
+  const dc = airless(BODY.id) ? [0.34, 0.33, 0.31] : [0.5, 0.34, 0.22];
   for (const f of FX.sp){ if (!f.o.visible) continue; f.age += dt; const a = f.age / f.life; if (a >= 1){ f.o.visible = false; continue; }
     const drag = f.kind === 'smoke' || f.kind === 'dust' ? 1.2 : 2.5; f.v = v3.mul(f.v, Math.exp(-drag * dt));
     if (f.kind === 'smoke') f.v = v3.add(f.v, v3.mul(v3.norm(f.p), dt * (BODY.id === 'mars' ? 2.5 : 0)));   // hot smoke rises (no air on the Moon)
@@ -2539,7 +2647,7 @@ function rebuildRocks(){
         const s = sz * 1.15, sink = 0.12 * s * mesh.userData.h;                 // partly buried, like real float rocks
         _rp.set(ox + r[k] - _ry.x * sink, oy + r[k + 1] - _ry.y * sink, oz + r[k + 2] - _ry.z * sink);
         _rs.set(s, s * (0.8 + 0.4 * t), s); _rm.compose(_rp, _rq, _rs); mesh.setMatrixAt(sc[si], _rm);
-        if (TERR === 'moon') _rc.setRGB(0.21 + 0.17 * t, 0.205 + 0.16 * t, 0.195 + 0.15 * t);   // lunar breccia and basalt: grey
+        if (airless(TERR)) _rc.setRGB(0.21 + 0.17 * t, 0.205 + 0.16 * t, 0.195 + 0.15 * t);   // lunar breccia and basalt: grey
         else _rc.setRGB(0.36 + 0.22 * t, 0.27 + 0.12 * t, 0.22 + 0.06 * t);
         mesh.setColorAt(sc[si], _rc);
         sc[si]++; continue;
@@ -2555,7 +2663,7 @@ function rebuildRocks(){
       _rp.set(ox + r[k] + _ry.x * half, oy + r[k + 1] + _ry.y * half, oz + r[k + 2] + _ry.z * half);
       _rs.set(sz, sz, sz); _rm.compose(_rp, _rq, _rs); mesh.setMatrixAt(idx, _rm);
       // dark basalt to dust-coated, a little variety
-      if (TERR === 'moon') _rc.setRGB(0.08 + 0.12 * t * t, 0.078 + 0.115 * t * t, 0.074 + 0.105 * t * t);
+      if (airless(TERR)) _rc.setRGB(0.08 + 0.12 * t * t, 0.078 + 0.115 * t * t, 0.074 + 0.105 * t * t);
       else _rc.setRGB(0.07 + 0.15 * t * t, 0.058 + 0.075 * t * t, 0.05 + 0.035 * t * t);
       mesh.setColorAt(idx, _rc);
       cnt[tier][sh]++;
@@ -2923,13 +3031,13 @@ function hud(){
   if (A.on){
     const d = v3.norm(A.pos), [lat, lon] = dirLatLon(d), [pn, pd] = nearest(d), elev = v3.len(A.pos) - R, sd = sunDir(), mu = v3.dot(d, sd);
     // outside air: cold, warming with the sun's height, about 2.5 °C colder per km up (a rough Mars climate)
-    const moon = BODY.id === 'moon', tc = moon ? -173 + 290 * Math.pow(Math.max(0, mu), 0.35) : -78 + 92 * Math.pow(Math.max(0, mu), 0.7) - 2.5 * elev / 1000;   // the Moon: regolith surface, +117 °C at noon, -173 °C at night
+    const moon = airless(BODY.id), tb = TB[BODY.id], tc = moon || tb.tNoon !== undefined ? tb.tNight + (tb.tNoon - tb.tNight) * Math.pow(Math.max(0, mu), 0.35) : -78 + 92 * Math.pow(Math.max(0, mu), 0.7) - 2.5 * elev / 1000;   // the Moon: regolith surface, +117 °C at noon, -173 °C at night
     const toShip = v3.sub(S.pos, A.pos), sdist = v3.len(toShip), up = d, Rt = v3.norm(vcross(A.F, up));
     const ang = Math.atan2(v3.dot(toShip, Rt), v3.dot(toShip, A.F)) / D2R;
     $('place').textContent = pd < 15000 ? `At ${pn}` : `${fmtD(pd)} from ${pn}`;
     $('alt').innerHTML = 'On foot <span class="k" style="font-size:14px">' + (A.ground ? (A.spd > 2.4 ? 'running' : A.spd > 0.2 ? 'walking' : 'standing') : 'in the air') + '</span>';
     const rows = [
-      ['oxygen', `${A.o2.toFixed(1)} %`], ['outside', moon ? `${Math.round(tc)} °C ground · vacuum` : `${Math.round(tc)} °C · ~${(0.6 * Math.exp(-elev / 11100)).toFixed(2)} kPa`],
+      ['oxygen', `${A.o2.toFixed(1)} %`], ['outside', moon ? `${Math.round(tc)} °C ground · vacuum` : `${Math.round(tc)} °C · ~${(tb.p0 * Math.exp(-elev / tb.hsAir)).toLocaleString('en', { maximumFractionDigits: tb.p0 > 50 ? 0 : 2 })} kPa`],
       ['ship', `${sdist < 1000 ? sdist.toFixed(0) + ' m' : fmtD(sdist)} · ${Math.abs(ang) < 15 ? 'ahead' : Math.abs(ang) > 165 ? 'behind' : ang > 0 ? Math.round(ang) + '° right' : Math.round(-ang) + '° left'}`],
       ['speed', A.spd.toFixed(1) + ' m/s'], ['elevation', fmtD(elev)], ['position', `${lat.toFixed(4)}° ${lon.toFixed(4)}°E`],
       ['local time', localTime(lon) + (timeOffset ? ' *' : '')], moon ? ['sun', `${(Math.asin(Math.max(-1, Math.min(1, mu))) / D2R).toFixed(1)}° above the horizon`] : ['season', season(MT.Ls)],
@@ -3145,8 +3253,8 @@ function run(dt){
   { const m = x => ((x % GROUND_P) + GROUND_P) % GROUND_P; terrMat.uniforms.uTO.value.set(m(camPos[0]), m(camPos[1]), m(camPos[2])); }   // ground scans stay put as you move
   cwUpdate();
   const up = v3.norm(S.pos), mu = v3.dot(up, sd), alt = v3.len(S.pos) - R;
-  const AIRK = TB[TERR] ? TB[TERR].air : 1;
-  const odm = AIRK * Math.exp(-Math.max(0, alt) / 11100) * 11100 * 3.25e-5 / Math.max(mu + 0.1, 0.025), lit = mu > -0.12 ? Math.min(1, (mu + 0.12) / 0.1) : 0;
+  const AIRK = TB[TERR] ? TB[TERR].air : 1, AT = (TB[TERR] && TB[TERR].atmo) || ATMO_MARS;
+  const odm = AIRK * Math.exp(-Math.max(0, alt) / AT.hs) * AT.hs * AT.beta[1] / Math.max(mu + 0.1, 0.025), lit = mu > -0.12 ? Math.min(1, (mu + 0.12) / 0.1) : 0;
   if (BODY.id !== TERR){ spFrame(dt, sd, up); return; }                    // a world without terrain, or in warp: its own frame
   placeShadows(sd, lit);
   // sunlight: Mars keeps its tuned 22; the Moon, at Earth's distance, gets (1.524 / r)^2 = ~2.3x more
@@ -3155,13 +3263,14 @@ function run(dt){
     const e = SP.H.earth.map((v, i) => v - SP.obs[i]), el = Math.hypot(...e), ed = toScene(eclToEq(e.map(v => v / el))), k = (1 - v3.dot(ed, sd)) / 2;
     terrMat.uniforms.uEarthL.value.set(...ed).multiplyScalar(0.0035 * k * SUNI / 22); }
   // same energy as the ground shader (uSunI*0.11 per unit albedo; three's Lambert divides by pi, so x pi here)
-  sunLight.intensity = SUNI * 0.11 * Math.PI * Math.exp(-odm) * lit; sunLight.color.setRGB(1, Math.exp(-odm * 0.25), Math.exp(-odm * 0.6));
-  const air = AIRK * Math.exp(-Math.max(0, alt) / 11100);
+  const below = AT.direct < 1 && TB[TERR].clouds && alt < TB[TERR].clouds.base ? 1 : 0;        // under Venus' clouds: no direct sun at all
+  sunLight.intensity = SUNI * 0.11 * Math.PI * Math.exp(-odm) * lit * (below ? AT.direct : 1); sunLight.color.setRGB(1, Math.exp(-odm * 0.25), Math.exp(-odm * 0.6));
+  const air = AIRK * Math.exp(-Math.max(0, alt) / AT.hs);
   // dusty-sky fill, matched to the ground shader's sky term
   { const day = Math.min(1, Math.max(0, (mu + 0.25) / 0.5)), sky = air * day * day * (3 - 2 * day);
-    hemi.intensity = (AIRK ? 0.05 : 0.015) + 0.18 * sky; setEnvUp(up, 0.02 + 0.98 * sky); DP.light = sunLight.intensity / Math.PI * 0.5 + 0.4 * sky + 0.02;
+    hemi.intensity = (AIRK ? 0.05 : 0.015) + 0.18 * sky + (below ? 0.5 * day : 0); setEnvUp(up, 0.02 + 0.98 * sky); DP.light = sunLight.intensity / Math.PI * 0.5 + 0.4 * sky + 0.02;
     // eye adaptation: open up slowly in the dark, close down faster in daylight (seen from the camera's place)
-    const cu = v3.norm(camPos), cday = Math.min(1, Math.max(0, (v3.dot(cu, sd) + 0.15) / 0.35)), target = 1.12 * (1 + (AIRK ? 1.5 : 3.5) * (1 - cday) * (1 - cday));   // a Martian day is bright to an adapted eye: no gloom; lunar night opens up for earthshine
+    const cu = v3.norm(camPos), cday = Math.min(1, Math.max(0, (v3.dot(cu, sd) + 0.15) / 0.35)), target = 1.12 * (1 + (AIRK ? 1.5 : 3.5) * (1 - cday) * (1 - cday)) * (below ? 1 : Math.min(1, 50 / SUNI) ** 1.4) * (TB[TERR].ev || 1);   // under a fiercer sun (Mercury: ~7x the Moon's) the eye stops down   // a Martian day is bright to an adapted eye: no gloom; lunar night opens up for earthshine
     const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.35 : 1.5)); }
   { const cu = v3.norm(camPos), cmu = v3.dot(cu, sd), calt = v3.len(camPos) - R;
     const daylit = Math.min(1, Math.max(0, (cmu + 0.12) / 0.2)), inAir = AIRK ? Math.min(1, Math.max(0, 1 - calt / 150000)) : 0.55;   // the Moon: the glare of sunlit ground still hides most stars
@@ -3177,6 +3286,7 @@ function run(dt){
   if (BODY.id === 'mars'){ artifactsUpdate(dt); moonsUpdate(); } else { AF.nearest = null; for (const m of MOONS) m.mesh.visible = false; }   // Mars only
   skyLabels(SKY.fade ?? 1); apMarkers();
   if (SP.ready) spGlobes(dt);
+  cloudDeck(dt);
   renderer.render(scene, camera); bloom();
   if (SP.ready) spMapRender(dt);
   if ((hudT += dt) > 0.1){ hudT = 0; hud(); }
@@ -3363,7 +3473,7 @@ Object.assign(SP, {
       note: 'Earth’s Moon, 384,000 km out. Twelve people walked on it between 1969 and 1972.' },
     mars: { name: 'Mars', R: R_MARS, GM: MU_MARS, pole: [317.681, 52.887], W: [176.630, 350.89198226], atmo: [1.0, 0.62, 0.4, 0.45], k: 3.2, col: 0xd56a3c, sz: 0.62,
       note: 'Land, step out and walk: real NASA MOLA terrain at 1:1, six high-resolution sites.' },
-    jupiter: { gas: true, name: 'Jupiter', R: 71492e3, f: 0.06487, GM: 1.26686534e17, tex: '2k_jupiter.jpg', pole: [268.056595, 64.495303], W: [284.95, 870.536], atmo: [1.0, 0.93, 0.8, 0.45], deck: 8000e3, k: 3.2, col: 0xd8b48a, sz: 1.7,
+    jupiter: { gas: true, name: 'Jupiter', R: 71492e3, f: 0.06487, GM: 1.26686534e17, tex: '4k_jupiter_cassini.jpg', pole: [268.056595, 64.495303], W: [284.95, 870.536], atmo: [1.0, 0.93, 0.8, 0.45], deck: 8000e3, k: 3.2, col: 0xd8b48a, sz: 1.7,
       note: 'The largest planet, a gas giant 11 times Earth’s width. Its Great Red Spot is a storm wider than Earth.' },
     saturn: { gas: true, name: 'Saturn', R: 60268e3, f: 0.09796, GM: 3.7931187e16, tex: '2k_saturn.jpg', pole: [40.589, 83.537], W: [38.9, 810.7939024], atmo: [1.0, 0.94, 0.78, 0.4], deck: 8000e3, k: 4.6, ring: true, col: 0xe8d29a, sz: 1.45,
       note: 'A gas giant with the brightest rings: water-ice pieces from dust to house size, a few tens of metres thick.' },
@@ -3424,12 +3534,16 @@ void main(){ vUv = uv; vec4 wp = modelMatrix*vec4(position, 1.0); vP = wp.xyz; v
 }`;
 const globeMat = (b, map, clouds) => new THREE.ShaderMaterial({
   uniforms: { map: { value: map }, clouds: { value: clouds || map }, hasC: { value: clouds ? 1 : 0 }, sunD: { value: new THREE.Vector3(1, 0, 0) }, K: { value: 1 },
-    atmo: { value: new THREE.Vector4(...(b.atmo || [0, 0, 0, 0])) }, spin: { value: 0 }, glint: { value: b.glint || 0 } },
+    atmo: { value: new THREE.Vector4(...(b.atmo || [0, 0, 0, 0])) }, spin: { value: 0 }, glint: { value: b.glint || 0 },
+    gasK: { value: b.gas ? 0.82 : 0 }, ringOn: { value: b.ring ? 1 : 0 }, ringN: { value: new THREE.Vector3(0, 1, 0) }, C: { value: new THREE.Vector3() }, Rr: { value: 1 } },
   vertexShader: GLOBE_VS,
   fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D map; uniform sampler2D clouds; uniform float hasC; uniform vec3 sunD; uniform float K; uniform vec4 atmo; uniform float spin; uniform float glint;
+uniform float gasK; uniform float ringOn; uniform vec3 ringN; uniform vec3 C; uniform float Rr;
 varying vec3 vN; varying vec3 vP; varying vec2 vUv;
+float ringA(float r){ float a = r < 1.525 ? 0.10 + 0.12*smoothstep(1.24, 1.52, r) : r < 1.95 ? 0.62 + 0.3*smoothstep(1.53, 1.75, r) : r < 2.025 ? 0.04 : 0.5*(1.0 - 0.3*smoothstep(2.15, 2.27, r));
+  return a*smoothstep(1.235, 1.25, r)*(1.0 - smoothstep(2.26, 2.27, r)); }
 void main(){
   #include <logdepthbuf_fragment>
   vec3 N = normalize(vN), V = normalize(-vP); float ndl = dot(N, sunD), mu = max(dot(N, V), 0.0);
@@ -3437,9 +3551,16 @@ void main(){
   float ocean = glint*smoothstep(0.02, 0.08, a.b - max(a.r, a.g)*0.9);
   if (hasC > 0.5){ float c = texture2D(clouds, vec2(vUv.x + spin, vUv.y)).r; a = mix(a, vec3(0.88), c*0.92); ocean *= 1.0 - c; }
   float w = 0.12*atmo.a, lit = clamp((ndl + w)/(1.0 + w), 0.0, 1.0);
+  // gas giants: Minnaert limb darkening (k ~0.8 in visible light, measured for Jupiter and Saturn), so the disc is
+  // brightest toward the sub-solar point and dims and reddens at the limb, not flat like a painted ball
+  if (gasK > 0.0) lit *= pow(max(mu, 0.02), gasK - 1.0)*pow(max(lit, 1e-4), gasK - 1.0)*mix(0.85, 1.0, mu);
+  // Saturn: the rings' shadow on the clouds (a ray to the sun crossing the ring plane inside the rings)
+  if (ringOn > 0.5){ vec3 q = vP - C; float dn = dot(sunD, ringN);
+    if (abs(dn) > 1e-4){ float t = -dot(q, ringN)/dn; if (t > 0.0) lit *= 1.0 - 0.9*ringA(length(q + sunD*t)/Rr); } }
   vec3 col = a*lit*K;
+  if (gasK > 0.0) col *= mix(vec3(0.82, 0.72, 0.62), vec3(1.0), smoothstep(0.0, 0.5, mu));
   col += ocean*pow(max(dot(reflect(-sunD, N), V), 0.0), 140.0)*K*0.9*step(0.0, ndl);        // sun glint on the sea
-  float hz = clamp(pow(1.0 - mu, 2.5)*atmo.a*0.55, 0.0, 0.8);                               // haze, thickest at the limb
+  float hz = clamp(pow(1.0 - mu, 2.5)*atmo.a*0.55, 0.0, 0.8)*(gasK > 0.0 ? 0.3 : 1.0);     // haze, thickest at the limb (thin on the giants: their limb darkens)
   col = mix(col, atmo.rgb*K*0.7*smoothstep(-0.15, 0.5, ndl), hz);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -3516,7 +3637,8 @@ function spGlobes(dt){
     // the maps are brighter than the real surfaces (the Moon reflects ~12 %, Mercury ~14 %)
     const u = g.mesh.material.uniforms; u.sunD.value.set(sd[0], sd[1], sd[2]); u.K.value = K * ({ moon: 0.55, mercury: 0.7 }[id] || 1); g.spin = (g.spin + dt * 0.0004) % 1; u.spin.value = g.spin;
     if (g.shell){ g.shell.visible = true; g.shell.position.copy(g.mesh.position); g.shell.scale.setScalar(b.R * 1.07);
-      const s = g.shell.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K; }
+      const s = g.shell.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K * (b.gas ? 0.35 : 1); }
+    if (b.ring){ u.ringN.value.set(0, 1, 0).applyQuaternion(g.mesh.quaternion); u.C.value.copy(g.mesh.position); u.Rr.value = b.R; }
     if (g.ring){ g.mesh.updateMatrixWorld(); const s = g.ring.material.uniforms; s.C.value.copy(g.mesh.position); s.Rr.value = b.R; s.sunD.value.copy(u.sunD.value); s.K.value = K; }
   }
   if (SP.crafts) SP.crafts();
@@ -3529,7 +3651,38 @@ SP.sunGrp = new THREE.Group(); scene.add(SP.sunGrp); SP.sunGrp.visible = false;
     for (const [s, col] of stops) gr.addColorStop(s, col); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: mk([[0, '#fff'], [0.45, '#fff'], [0.55, 'rgba(255,250,235,.5)'], [1, 'rgba(255,240,210,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: mk([[0, 'rgba(255,246,228,.9)'], [0.12, 'rgba(255,236,200,.35)'], [0.4, 'rgba(255,220,170,.08)'], [1, 'rgba(255,210,160,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  disc.renderOrder = halo.renderOrder = 0; disc.frustumCulled = halo.frustumCulled = false; SP.sunGrp.add(halo, disc); SP.sunDisc = disc; SP.sunHalo = halo; }
+  disc.renderOrder = halo.renderOrder = 0; disc.frustumCulled = halo.frustumCulled = false; SP.sunGrp.add(halo, disc); SP.sunDisc = disc; SP.sunHalo = halo;
+  // up close the disc becomes a globe: the photosphere with its measured limb darkening (redder and dimmer toward the
+  // edge), boiling granulation (cells ~1,000 km that live ~10 minutes) and brighter faculae near the limb
+  const ph = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ uniforms: { uB: { value: 1 }, uT: { value: 0 }, uF: { value: 700 } },
+    depthWrite: false, vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(position); vec4 wp = modelMatrix*vec4(position, 1.0); vV = normalize(cameraPosition - wp.xyz);
+      gl_Position = projectionMatrix*viewMatrix*wp;
+#include <logdepthbuf_vertex>
+}`,
+    fragmentShader: `#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform float uB; uniform float uT; uniform float uF; varying vec3 vN; varying vec3 vV;
+float h3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void main(){
+  #include <logdepthbuf_fragment>
+  vec3 N = normalize(vN); float mu = clamp(dot(N, normalize(vV)), 0.0, 1.0);
+  vec3 I = 1.0 - vec3(0.48, 0.64, 0.82)*(1.0 - pow(mu, 0.8));                       // limb darkening, per colour (deeper in blue)
+  float g = 0.0, w = 0.5, f = uF, px = length(fwidth(N));
+  for (int k = 0; k < 4; k++){ float fade = 1.0 - smoothstep(0.15, 0.6, px*f); g += w*fade*(vn(N*f + vec3(0.0, uT*(0.6 + float(k)*0.3), 0.0)) - 0.5); f *= 2.03; w *= 0.5; }
+  float sg = vn(N*uF*0.06 + uT*0.02);                                                // supergranulation network
+  float fac = smoothstep(0.62, 0.8, sg)*pow(1.0 - mu, 2.0)*0.35;                     // faculae, seen near the limb
+  float sgm = (sg - 0.5)*0.10*(1.0 - smoothstep(0.2, 0.7, px*uF*0.06));              // the supergranule mottling, where resolvable
+  vec3 c = vec3(1.0, 0.88, 0.70)*I*(1.0 + g*0.45*mu + fac + sgm)*uB;
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}` }));
+  ph.frustumCulled = false; ph.renderOrder = 0; ph.visible = false; SP.sunGrp.add(ph); SP.sunPh = ph; }
 
 // warp streaks: stars stretched into lines that rush past the ship
 const WS = SP.ws = { n: 1500, spd: 0, grp: new THREE.Group() };
@@ -3565,9 +3718,11 @@ function terrainSwitch(id){
   const U = terrMat.uniforms; U.uWinOn.value = 0; U.uSiteOn.value = 0; CW.tc = -1; CW.site = null; CW.sites = null; CW.imgs.clear();
   fetch(DATA + 'c256/sites.json').then(r => r.ok ? r.json() : null).then(j => { if (TERR === id) CW.sites = j; }).catch(() => {});
   loadTerrMap(b);
-  U.uBody.value = id === 'moon' ? 1 : 0; atmoU.uRP.value = b.R; atmoU.uAir.value = b.air;
-  if (id === 'moon') fetch(DATA + 'sites.json').then(r => r.ok ? r.json() : null).then(j => {   // mean map brightness -> albedo 0.12
-    const m = j && j.colourMeanDN ? j.colourMeanDN / 255 : 0.4, lin = m <= 0.04045 ? m / 12.92 : ((m + 0.055) / 1.055) ** 2.4; U.uAlbK.value = 0.12 / lin; }).catch(() => {});
+  U.uBody.value = b.body ?? (b.air ? 0 : 1); atmoU.uRP.value = b.R; atmoU.uAir.value = b.air; setAtmo(b.atmo); U.uEarthL.value.set(0, 0, 0);
+  if (b.body === 3) U.uAlbK.value = 0.55;                          // Blue Marble is a brightened visual product: desert ~0.3 albedo, forest ~0.1
+  U.uAlbM.value = b.alb || 0.12; U.uAlbC.value = b.albC ?? 1;
+  if (b.alb) fetch(DATA + 'sites.json').then(r => r.ok ? r.json() : null).then(j => {   // mean map brightness -> the world's mean albedo
+    const m = j && j.colourMeanDN ? j.colourMeanDN / 255 : 0.4, lin = m <= 0.04045 ? m / 12.92 : ((m + 0.055) / 1.055) ** 2.4; U.uAlbK.value = b.alb / lin; }).catch(() => {});
   workersReady = 0; const base = new URL(DATA, location.href).href;
   for (const w of workers) w.postMessage({ type: 'init', base, R: b.R, ripples: b.ripples });
 }
@@ -3589,8 +3744,8 @@ function setBody(id){
   SP.update(MT.dt); updatePlanets(MT.dt);
   SP.sunGrp.visible = !TB[id] && id !== 'transit';                  // on Mars and the Moon the sky shader draws the sun
   document.body.classList.toggle('away', !TB[id]);
-  document.body.classList.toggle('onMoon', id === 'moon');
-  if (TB[id]){ PLACES = id === 'moon' ? MOON_PLACES : MARS_PLACES; FEATS = id === 'moon' ? MOON_FEATS : MARS_FEATS; buildSites(); }
+  document.body.classList.toggle('onMoon', airless(id));
+  if (TB[id]){ PLACES = { moon: MOON_PLACES, mercury: MERCURY_PLACES, venus: VENUS_PLACES, earth: EARTH_PLACES }[id] || MARS_PLACES; FEATS = { moon: MOON_FEATS, mercury: MERCURY_FEATS, venus: VENUS_FEATS, earth: EARTH_FEATS }[id] || MARS_FEATS; buildSites(); }
   $('sites').querySelector('.t').textContent = TB[id] || id === 'transit' ? 'Fly to (above)' : 'Warp to a landing site, above';
 }
 // other worlds have no surface data yet: you can fly down to a floor (ISS height at Earth) but not land
@@ -3651,7 +3806,7 @@ function spDeck(){
   const r = v3.len(S.pos), min = R + b.deck; S.agl = r - R;
   if (r < min){ const u = v3.norm(S.pos), vn = v3.dot(S.vel, u); S.pos = v3.mul(u, min); if (vn < 0) S.vel = v3.sub(S.vel, v3.mul(u, vn));
     if (!SP.deckT || performance.now() - SP.deckT > 7000){ SP.deckT = performance.now();
-      banner('LOWEST ORBIT', `${b.name}'s surface is not loaded yet · Mars and the Moon are landable · M: map`, 3.2); } }
+      banner('LOWEST ORBIT', `${b.name}'s surface is not loaded yet · ${Object.keys(TB).map(k => SP.BODIES[k].name).join(', ')} are landable · M: map`, 3.2); } }
 }
 // a frame away from Mars (or in warp): light, exposure, the Sun, the globes, the map, the HUD
 function spFrame(dt, sd, up){
@@ -3664,10 +3819,14 @@ function spFrame(dt, sd, up){
   hemi.intensity = inWarp ? 0.25 : 0.1 * fill; hemi.position.set(up[0], up[1], up[2]); setEnvUp(up, inWarp ? 0.35 : 0.2 * fill);
   const target = 1.12 * Math.pow(r / 1.524, 1.6) * (lit ? 1 : 3) * (inWarp ? 1.6 : 1), ex = renderer.toneMappingExposure;
   renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.6 : 2));
-  starMat.opacity = inWarp ? 0.15 : 1; SKY.fade = inWarp ? 0 : 1;
-  if (SP.sunGrp.visible){ const D = 1.5e9, ang = Math.max(0.00465 / r, 0.0016);
-    SP.sunGrp.position.set(sd[0] * D, sd[1] * D, sd[2] * D); SP.sunDisc.scale.setScalar(2 * D * ang * 1.25); SP.sunHalo.scale.setScalar(2 * D * Math.max(0.00465 / r, 0.004) * 16);
-    SP.sunHalo.material.opacity = Math.min(1, 40 / renderer.toneMappingExposure); }   // far out the eye opens up: keep the glare a star's
+  starMat.opacity = inWarp ? 0.15 : Math.min(1, Math.max(0, (renderer.toneMappingExposure - 0.015) / 0.2)); SKY.fade = inWarp ? 0 : 1;   // close to the Sun its glare hides the stars
+  if (SP.sunGrp.visible){ const D = 1.5e9, sa = Math.min(1, 0.00465 / r), ang = Math.max(sa, 0.0016), big = sa > 0.004;   // > ~0.5°: draw the globe
+    SP.sunGrp.position.set(sd[0] * D, sd[1] * D, sd[2] * D); SP.sunDisc.scale.setScalar(2 * D * ang * 1.25); SP.sunHalo.scale.setScalar(2 * D * Math.max(sa, 0.004) * 16);
+    SP.sunDisc.visible = !big; SP.sunPh.visible = big; if (big) SP.sunHalo.scale.setScalar(2 * D * sa * 4.5);
+    const hm = SP.sunHalo.material; if (hm.toneMapped === big){ hm.toneMapped = !big; hm.needsUpdate = true; }   // close in, the glare is the eye's, not scaled by the stopped-down exposure
+    if (big){ SP.sunPh.scale.setScalar(D * sa); const u = SP.sunPh.material.uniforms; u.uB.value = 2.0 / Math.max(renderer.toneMappingExposure, 1e-4);
+      u.uT.value = (u.uT.value + dt / 600) % 1000; }
+    SP.sunHalo.material.opacity = big ? 0.55 : Math.min(1, 40 / renderer.toneMappingExposure); }   // far out the eye opens up: keep the glare a star's
   skyLabels(SKY.fade); spGlobes(dt);
   renderer.render(scene, camera); bloom(); spMapRender(dt);
   if ((hudT += dt) > 0.1){ hudT = 0; hud(); }

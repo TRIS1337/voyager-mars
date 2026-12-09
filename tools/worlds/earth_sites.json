@@ -1,0 +1,8 @@
+{
+ "everest": ["Mount Everest", 27.988, 86.925],
+ "grandcanyon": ["Grand Canyon", 36.1, 247.9],
+ "ksc": ["Kennedy Space Center", 28.573, 279.35],
+ "fuji": ["Mount Fuji", 35.36, 138.73],
+ "alps": ["Matterhorn · Alps", 45.976, 7.658],
+ "rio": ["Rio de Janeiro", -22.95, 316.79]
+}
