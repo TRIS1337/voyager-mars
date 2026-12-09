@@ -157,8 +157,8 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
 - [x] C: look back (hold); H: cruise drive (distance-scaled, up to 30 × light, hands over between worlds).
 - [x] Ship banks in turns; boost camera; auto gear and auto level below 140 m; wider touchdown limits (9 m/s, 18 m/s crash).
 - [x] Losing the ship: ground impact, mid-air breakup piece by piece, entry pressure, the Sun (melts), gas giants (storm).
-- [ ] A clean AAA-style HUD (neat, minimal, readable) and menus.
-- [ ] Map: click any point (not only planets) to fly or warp there; on arriving, choose to orbit.
+- [x] A clean HUD: place + instrument cluster; Tab destinations, I details, F1 controls, one warning at a time.
+- [x] Map: click any world or any point in space and warp there; arrive in orbit; O circularises anywhere; Saturn's rings are solid.
 - [ ] Every planet and the Sun as close to 1:1 and real data as the site can hold (Pages limit 1 GB; Mars + Moon ~740 MB).
 - [ ] Optimise.
 

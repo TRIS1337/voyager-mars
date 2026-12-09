@@ -123,6 +123,11 @@ from 1980 to 2100. The classic Voyager 1 view (light-day sphere, radio-signal an
   second, up to 30 × light), so it races across empty space and eases off by itself as a world gets close; fly up to
   another world and it becomes the one you are at, with no jump. The ship banks into turns, the camera pulls back and
   widens under boost, and below 140 m (flight assist on) the gear drops by itself and the ship levels itself for touchdown.
+- **Interface.** The place and an instrument cluster (altitude, speed, vertical speed, thrust, fuel, mode) and nothing
+  else; Tab opens the destinations, I the flight details, F1 the controls, one panel at a time. One warning line at a time.
+- **Map and orbits.** In the map (M), click any world or probe, or any empty point on the plane of the planets, and warp
+  there. "Arrive in orbit" puts you in a circular orbit on arrival; O anywhere burns to a circular orbit where you are.
+  Saturn's main rings are solid ice: cross the ring plane only through the Cassini Division or outside the A ring.
 - **Losing the ship.** It comes apart from its own parts (panels, wings, fins, engines, doors), each with its own
   momentum and spin, under the real gravity, bouncing and sliding on the real ground. Hitting the ground: everything at
   once, a propellant flash, a dust ring. A glancing hit at speed, too much air pressure on entry (over ~60 kPa), or
