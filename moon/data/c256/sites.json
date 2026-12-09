@@ -1,0 +1,41 @@
+{
+ "ppd": 256,
+ "sites": {
+  "apollo11": {
+   "rows": 2048,
+   "cols": 2048,
+   "latTop": 4.67578125,
+   "lonLeft": 19.47265625
+  },
+  "apollo15": {
+   "rows": 2048,
+   "cols": 2281,
+   "latTop": 30.1328125,
+   "lonLeft": 0.0
+  },
+  "apollo17": {
+   "rows": 2048,
+   "cols": 2182,
+   "latTop": 24.19140625,
+   "lonLeft": 26.51171875
+  },
+  "tycho": {
+   "rows": 2048,
+   "cols": 2815,
+   "latTop": -39.30859375,
+   "lonLeft": 343.140625
+  },
+  "copernicus": {
+   "rows": 2048,
+   "cols": 2077,
+   "latTop": 13.62109375,
+   "lonLeft": 335.86328125
+  },
+  "change4": {
+   "rows": 2048,
+   "cols": 2919,
+   "latTop": -41.4453125,
+   "lonLeft": 171.88671875
+  }
+ }
+}

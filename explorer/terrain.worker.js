@@ -5,10 +5,14 @@
 // resolution of the data, seeded procedural detail (gentle rolling relief, sand ripples). No craters are invented:
 // the ones you see are the real ones in the data. The detail is a pure function of the 3D position on Mars, so the
 // same place always gets exactly the same rocks and nothing has to be stored.
+// The same code builds the Moon (B4/C1): 'init' names the body's data folder and radius; grids are scaled by metres per
+// degree, so the layers switch in at the same vertex spacing relative to their own pixel size.
 'use strict';
-const R = 3396000;               // Mars mean radius used by MOLA (m)
-const N = 32;                    // grid cells per chunk side
 const D2R = Math.PI / 180;
+let R = 3396000;                 // the body's datum radius (m): Mars (MOLA) by default, the Moon 1737400
+let MPD = R * D2R, KS = 1;       // metres per degree of latitude; KS = scale of this body's grids against Mars'
+let RIPPLES = true;              // wind ripples in sand (Mars only)
+const N = 32;                    // grid cells per chunk side
 
 // ---- cube-sphere faces: normal n, axes a, b (keep identical to index.html) ----
 const FACES = [
@@ -34,7 +38,7 @@ async function decodePng(url){
   return { a, w: bmp.width, h: bmp.height };
 }
 async function load(base){
-  G = new Int16Array(GW * GH);
+  G = new Int16Array(GW * GH); SITES.length = 0; T64.clear(); T64_OK = false; SITE_LAZY = false;
   const jobs = [];
   for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 8; tx++) jobs.push(decodePng(`${base}t16/t16_${tx}_${ty}.png`).then(t => {
     for (let y = 0; y < 720; y++) G.set(t.a.subarray(y * 720, y * 720 + 720), (ty * 720 + y) * GW + tx * 720);
@@ -44,7 +48,7 @@ async function load(base){
   // landing-site crops: 256 px/deg (USGS MOLA-HRSC blend) if present, else the 128 px/deg MOLA ones loaded now
   const m2 = await fetch(base + 's256/sites.json').then(r => r.ok ? r.json() : null).catch(() => null);
   if (m2){ for (const [id, s] of Object.entries(m2.sites)) SITES.push({ id, a: null, w: s.cols, h: s.rows, latTop: s.latTop, lonLeft: s.lonLeft, ppd: m2.ppd, url: `${base}s256/${id}.png` }); SITE_LAZY = true; }
-  else {
+  else if (R === 3396000){                                   // (Mars only: the older 128 px/deg MOLA crops)
     const meta = await (await fetch(base + 'sites.json')).json();
     await Promise.all(Object.entries(meta.sites).map(async ([id, s]) => {
       const t = await decodePng(`${base}${id}.png`);
@@ -59,8 +63,8 @@ async function load(base){
 // (USGS MOLA-HRSC blend, ~926 m) from s < 4 km, the 256 px/deg site crops (~231 m) from s < 1 km.
 let BASE = '', T64_OK = false, SITE_LAZY = false;
 const T64 = new Map(), T64_TILE = 960, T64_A = 2, T64_W = T64_TILE + 2 * T64_A, T64_MAX = 48;
-const w64 = s => s <= 2000 ? 1 : s >= 4000 ? 0 : (t => t * t * (3 - 2 * t))((4000 - s) / 2000);
-const wSite = s => s <= 500 ? 1 : s >= 1000 ? 0 : (t => t * t * (3 - 2 * t))((1000 - s) / 500);
+const w64 = s0 => { const s = s0 / KS; return s <= 2000 ? 1 : s >= 4000 ? 0 : (t => t * t * (3 - 2 * t))((4000 - s) / 2000); };
+const wSite = s0 => { const s = s0 / KS; return s <= 500 ? 1 : s >= 1000 ? 0 : (t => t * t * (3 - 2 * t))((1000 - s) / 500); };
 const t64key = (lat, lon) => { const tx = Math.min(23, Math.floor(lon * 64 / T64_TILE)), ty = Math.max(0, Math.min(11, Math.floor((90 - lat) * 64 / T64_TILE))); return ty * 24 + tx; };
 async function loadT64(key){
   let t = T64.get(key);
@@ -78,14 +82,14 @@ async function loadSite(S){ if (!S.a){ if (!S.p) S.p = decodePng(S.url).then(r =
 const inSite = (S, lat, lon) => lat <= S.latTop && lat >= S.latTop - S.h / S.ppd && lon >= S.lonLeft && lon <= S.lonLeft + S.w / S.ppd;
 // make sure every tile/crop the points need at spacing s is in memory
 async function need(points, s){
-  if ((s >= 4000 || !T64_OK) && (s >= 1000 || !SITE_LAZY)) return;
+  if ((s >= 4000 * KS || !T64_OK) && (s >= 1000 * KS || !SITE_LAZY)) return;
   const keys = new Set(), sites = new Set();
   for (const [lat, lon] of points){
-    if (T64_OK && s < 4000){
+    if (T64_OK && s < 4000 * KS){
       if (Math.abs(lat) > 86){ const ty = lat > 0 ? 0 : 11; for (let tx = 0; tx < 24; tx++) keys.add(ty * 24 + tx); }
       else keys.add(t64key(lat, lon));
     }
-    if (SITE_LAZY && s < 1000) for (const S of SITES) if (!S.a && !S.bad && inSite(S, lat, lon)) sites.add(S);
+    if (SITE_LAZY && s < 1000 * KS) for (const S of SITES) if (!S.a && !S.bad && inSite(S, lat, lon)) sites.add(S);
   }
   await Promise.all([...[...keys].map(loadT64), ...[...sites].map(loadSite)]);
 }
@@ -112,13 +116,13 @@ function cropAt(S, x, y){
 }
 // elevation from the measured data; returns [height, resolution of the data there in metres]
 function molaH(lat, lon, s){
-  let h = globalAt(lon * 16 - 0.5, (90 - lat) * 16 - 0.5), res = 3704;
+  let h = globalAt(lon * 16 - 0.5, (90 - lat) * 16 - 0.5), res = MPD / 16;
   const k64 = T64_OK ? w64(s) : 0;
   if (k64 > 0){
     const key = t64key(lat, lon), t = T64.get(key);
     if (t && t.a){
       const x = lon * 64 - 0.5 - ((key % 24) * T64_TILE - T64_A), y = (90 - lat) * 64 - 0.5 - (((key / 24) | 0) * T64_TILE - T64_A);
-      h += k64 * cropAt({ a: t.a, w: T64_W, h: T64_W }, x, y); res = 3704 + (926 - 3704) * k64;
+      h += k64 * cropAt({ a: t.a, w: T64_W, h: T64_W }, x, y); res = MPD / 16 + (MPD / 64 - MPD / 16) * k64;
     }
   }
   const kS = SITE_LAZY ? wSite(s) : 1;
@@ -126,7 +130,7 @@ function molaH(lat, lon, s){
     if (!S.a) continue;
     const x = (lon - S.lonLeft) * S.ppd - 0.5, y = (S.latTop - lat) * S.ppd - 0.5;
     const e = Math.min(x, y, S.w - 1 - x, S.h - 1 - y), M = 0.47 * S.ppd; if (e <= 2) continue;
-    const w = e >= M ? 1 : (e - 2) / (M - 2), ws = w * w * (3 - 2 * w) * kS, rs = 59270 / S.ppd;   // metres per pixel (1 deg = 59.27 km on Mars)
+    const w = e >= M ? 1 : (e - 2) / (M - 2), ws = w * w * (3 - 2 * w) * kS, rs = MPD / S.ppd;   // metres per pixel (1 deg = 59.27 km on Mars, 30.32 km on the Moon)
     h += (cropAt(S, x, y) - h) * ws; res += (rs - res) * ws;
   }
   return [h, res];
@@ -158,7 +162,7 @@ function detail(px, py, pz, s, res){
 }
 // (no invented craters: every crater you see is in the MOLA data)
 function ripples(px, py, pz, s, field){
-  if (s > 1.2) return 0;
+  if (s > 1.2 || !RIPPLES) return 0;
   const sand = vnoise3(px / 240, py / 240, pz / 240, 21) + 0.5 * vnoise3(px / 97, py / 97, pz / 97, 26);
   const k = Math.max(field, Math.min(1, Math.max(0, (sand - 0.05) / 0.3))); if (k <= 0) return 0;
   const ph = (px * 0.8 + pz * 0.6 + py * 0.3) * (6.2831853 / 5.5) + 3 * vnoise3(px / 31, py / 31, pz / 31, 8);
@@ -328,7 +332,8 @@ function buildRocks(m){
 let ready = null;
 onmessage = async e => {
   const m = e.data;
-  if (m.type === 'init'){ ready = load(m.base).then(() => postMessage({ type: 'ready' })).catch(err => postMessage({ type: 'error', msg: String(err) })); return; }
+  if (m.type === 'init'){ R = m.R || 3396000; MPD = R * D2R; KS = MPD / 59270; RIPPLES = m.ripples !== false;
+    ready = load(m.base).then(() => postMessage({ type: 'ready' })).catch(err => postMessage({ type: 'error', msg: String(err) })); return; }
   // every request says which height exaggeration it is for (the page keeps the old planet on screen while a new one builds)
   if (m.type === 'chunk'){
     await ready;

@@ -1,0 +1,36 @@
+{
+ "radius": 1737400.0,
+ "colourMeanDN": 64.33699035644531,
+ "sites": {
+  "apollo11": {
+   "name": "Apollo 11 · Tranquility Base",
+   "lat": 0.674,
+   "lon": 23.473
+  },
+  "apollo15": {
+   "name": "Apollo 15 · Hadley Rille",
+   "lat": 26.132,
+   "lon": 3.634
+  },
+  "apollo17": {
+   "name": "Apollo 17 · Taurus-Littrow",
+   "lat": 20.191,
+   "lon": 30.772
+  },
+  "tycho": {
+   "name": "Tycho crater",
+   "lat": -43.31,
+   "lon": 348.64
+  },
+  "copernicus": {
+   "name": "Copernicus crater",
+   "lat": 9.62,
+   "lon": 339.92
+  },
+  "change4": {
+   "name": "Chang'e 4 · Von Kármán (far side)",
+   "lat": -45.444,
+   "lon": 177.588
+  }
+ }
+}

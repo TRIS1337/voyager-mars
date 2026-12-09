@@ -147,12 +147,28 @@ Main files: `index.html` (solar system), `explorer/index.html` (Mars, whole plan
         regular 40 ms stutter: p95 38.8 → 21.9 ms flying at 1.3 km over Gale); no per-rock allocations; a soft lens
         vignette and a 1/255 dither in the last pass (no banding in the sky); the 38 m ground mottle toned down
         (it read as blotches from the air).
-- [ ] B4 Generic planet module: any body with a heightmap gets the same quadtree (Mars code becomes "Body").
+- [x] B4 (9 Dec 2026) Generic terrain: the worker and shader take a body (radius, data folder, air or none, palette);
+      grids switch in by metres per pixel, so the same thresholds hold on any world. setBody swaps the loaded terrain
+      (roots, workers, colour window, sites list, frame) during the warp; the sky, light, landing assist, HUD and
+      multiplayer (players are drawn only on the same world) follow the body.
+
+## Now (9 Dec 2026 requests)
+- [x] Tail fins a matched pair (the right one was short); the fin strobe a smooth double blink, no blinding flash.
+- [x] C: look back (hold); H: cruise drive (distance-scaled, up to 30 × light, hands over between worlds).
+- [x] Ship banks in turns; boost camera; auto gear and auto level below 140 m; wider touchdown limits (9 m/s, 18 m/s crash).
+- [x] Losing the ship: ground impact, mid-air breakup piece by piece, entry pressure, the Sun (melts), gas giants (storm).
+- [ ] A clean AAA-style HUD (neat, minimal, readable) and menus.
+- [ ] Map: click any point (not only planets) to fly or warp there; on arriving, choose to orbit.
+- [ ] Every planet and the Sun as close to 1:1 and real data as the site can hold (Pages limit 1 GB; Mars + Moon ~740 MB).
+- [ ] Optimise.
 
 ## Later (phase C: Earth and the Moon)
-- [ ] C1 Moon: LOLA elevation tiles (NASA), no atmosphere, 1.62 m/s² gravity, black sky in daylight.
+- [x] C1 (9 Dec 2026) Moon: LOLA 118 m heights (t16 / t64 / six 256 px/deg sites) and LROC WAC brightness, no air,
+      black sky, sunlight for 1 AU, lunar photometry, earthshine with Earth's real phase, 1.62 m/s², grey rocks, the
+      Moon-fixed frame (IAU pole/spin) so the sun, Earth and stars stand right; lunar local time and ground temperature.
+      Better colour later: the Hapke-normalised WAC albedo mosaic has no baked-in shading (asked before using).
 - [ ] C2 Earth: elevation (e.g. GEBCO/SRTM tiles), blue Rayleigh sky, orange sunsets, oceans, clouds, city lights at night.
-- [ ] C3 Landing sites list per body; astronaut gravity per body (Moon 0.16 g, Earth 1 g).
+- [ ] C3 Landing sites list per body; astronaut gravity per body (Moon 0.16 g, Earth 1 g). Done for Mars and the Moon.
 
 ## Known gaps
 - Rocks are not placed on cells that straddle a cube-face edge.

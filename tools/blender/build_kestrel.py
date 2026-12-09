@@ -181,10 +181,10 @@ for side in (-1, 1):
     body.build('Exhaust %d' % side)
 
     # ---- tail fin, cut at 70 % chord into a fixed fin and a rudder (a 1 % chord gap between them)
-    h = 2.5 if side < 0 else 1.3
+    h = 2.5                                           # a matched pair (was a tall left fin and a short right one)
     def foil(a, v, side=side, h=h):                   # a: angle round the section (0 = trailing edge, pi = leading)
         cant = .32; reach = h * v; lead = 4.0 + 2.42 * h / 2.6 * v
-        trail = 7.12 + .55 * v if side < 0 else 7.12 - .93 * v
+        trail = 7.12 + .55 * v
         thick = (.25 * (1 - v) ** 1.7 + .066) * (1 - .24 * cos(a))
         return side * (.92 + sin(cant) * reach + thick * sin(a)), .55 + reach * cos(cant), lead + (trail - lead) * (.5 + .5 * cos(a))
     def finmat(a, v):

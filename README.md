@@ -102,14 +102,33 @@ from 1980 to 2100. The classic Voyager 1 view (light-day sphere, radio-signal an
   minimap's Mars entry, or a landing site button, warps you back down to that site.
   - Every planet and the Moon is a lit globe (real size, IAU pole and spin) with its texture, Earth with moving clouds,
     sun glint on the oceans and a blue air rim, Saturn with its rings (which carry the planet's shadow), and the Sun at
-    its true size and brightness for that distance. You can fly around them but not land yet (phase C); a floor keeps
-    the ship above the lowest orbit.
+    its true size and brightness for that distance. Mars and the Moon can be landed on; the others you fly around (a
+    floor keeps the ship above the lowest orbit).
   - In space the lighting follows the real distance from the Sun (dim at Saturn, harsh at Mercury), and sunlight is
     cut off when you fly into a planet's shadow.
   - A small 3D minimap of the Solar System sits bottom left and shows where you are; M opens the big one.
   - Voyager 1 and 2, New Horizons and Pioneer 10 and 11 are on the map too, with their heading lines and the
     one-light-day sphere around Earth. Warp to one and you drop out alongside it (its model, dish toward Earth); the
     HUD shows how far it is from the Sun and how long its radio signal takes to reach Earth (Voyager 1: ~24 h).
+- **Land on the Moon.** The same terrain engine runs the whole Moon at 1:1 from NASA's Lunar Reconnaissance Orbiter:
+  LOLA laser-altimeter heights (16 px/deg ~1.9 km, 64 px/deg ~474 m everywhere, the full 256 px/deg ~118 m at six
+  sites) and the LROC WAC photo mosaic for brightness. Pick a Moon site on the map (Apollo 11, 15, 17, Tycho,
+  Copernicus, Chang'e 4 on the far side) or warp to the Moon and press K. No air: a black sky with the sun and stars, hard
+  black shadows, sunlight 2.3× Mars', regolith shaded with the lunar photometric law (it looks flat under a high sun),
+  earthshine on the night side from an Earth whose phase is the real one, 1.62 m/s² gravity, grey rocks, the real lunar
+  local time and the ground temperature (+117 °C at noon, −173 °C at night) on the HUD. Only one world's terrain is in
+  memory at a time; the warp hides the reload.
+- **Flying.** C (held) looks back without turning the ship (as in Rocket League); Ctrl sinks. H engages the cruise drive:
+  faster than the engines, slower than the warp, its speed set by the distance to the nearest surface (a third of it per
+  second, up to 30 × light), so it races across empty space and eases off by itself as a world gets close; fly up to
+  another world and it becomes the one you are at, with no jump. The ship banks into turns, the camera pulls back and
+  widens under boost, and below 140 m (flight assist on) the gear drops by itself and the ship levels itself for touchdown.
+- **Losing the ship.** It comes apart from its own parts (panels, wings, fins, engines, doors), each with its own
+  momentum and spin, under the real gravity, bouncing and sliding on the real ground. Hitting the ground: everything at
+  once, a propellant flash, a dust ring. A glancing hit at speed, too much air pressure on entry (over ~60 kPa), or
+  hitting Phobos: pieces tear off one by one while the rest tumbles down. Too close to the Sun: the hull glows, sags and
+  melts at 1,900 K (about 0.02 AU out). Below a gas giant's cloud tops: the storm strips it into the clouds, with
+  lightning on Jupiter and Saturn. No fire without air: on the Moon it is sparks and dust only.
 - **Ground up close (scanned assets).** Within ~150 m, rocks and boulders are 3D scans (Poly Haven, CC0) instanced by
   the thousand, dusted on top with Mars dust, half sunk into the ground, and casting shadows. Within ~170 m, the ground
   carries scanned gravelly sand and rocky soil textures (Poly Haven, CC0), projected tri-planar so cliffs don't
@@ -153,7 +172,7 @@ index.html              Front page: opens the explorer
 voyager.html            Classic Voyager 1 solar-system view (all code inline, ~75 KB); its Mars card opens the explorer
 textures/               Planet / Sun / Moon / ring textures (13 files, 5.9 MB)
 explorer/index.html     Mars Explorer (whole planet, 1:1), the main app; also opened from voyager.html's Mars card
-explorer/terrain.worker.js  Terrain chunks and rocks, built in Web Workers from the MOLA data
+explorer/terrain.worker.js  Terrain chunks and rocks, built in Web Workers (any body: radius + data folder at init)
 explorer/models/kestrel.glb  The ship's Blender-built detail parts (0.8 MB)
 tools/blender/build_kestrel.py  Builds kestrel.glb in Blender: blender -b --factory-startup --python tools/blender/build_kestrel.py
 tools/blender/kestrel.blend     The same parts as a Blender file, for editing by hand
@@ -169,6 +188,9 @@ mars/data/c64/c64_X_Y.jpg   Colour, 64 px/degree, 288 tiles of 15°×15°, left 
 mars/data/c256/<site>.jpg   Colour of the six sites at 256 px/degree (6 MB)
 mars/textures/8k_mars.jpg   Colour, whole planet, 8192×4096 (7.9 MB)
 tools/dem/tile_dem.py       Builds t64 + s256 from the USGS DEM; tools/dem/tile_color.py builds the colour files
+moon/data/t16, t64, s256, c64, c256   The Moon in the same layout as Mars (LOLA heights, LROC WAC brightness)
+moon/textures/8k_moon.jpg   The Moon's brightness, whole globe, 8192×4096 (and 2k_moon_wac.jpg)
+tools/moon/tile_moon.py     Builds all the Moon files from the two USGS GeoTIFFs (see Data sources)
 tools/serve.js          Tiny local web server (no dependencies)
 tools/mola_fetch.js     Downloads MOLA data: global 4 ppd map + 128 ppd site crops (HTTP range requests)
 tools/mola16.js         Downloads the 16 ppd global map and splits it into the 32 tiles
@@ -224,6 +246,12 @@ node tools/bin2png.js mars/data
 - **Finer colour:** USGS Astrogeology, "Mars Viking Colorized Global Mosaic 232m" (MDIM 2.1), public domain. Viking
   photographs carry the sun's shading of their day, so some slopes look lit from a fixed side close up.
 - Both are 11-13 GB uncompressed GeoTIFFs; the tools above read them with byte ranges / memory maps.
+- **Moon elevation:** NASA LRO LOLA, "LRO LOLA LDEM 118m" global DEM (USGS Astrogeology, `Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif`,
+  8.5 GB), public domain. Heights above the 1,737.4 km sphere.
+- **Moon colour:** NASA LRO LROC WAC global morphology mosaic 100 m (USGS Astrogeology,
+  `Lunar_LRO_LROC-WAC_Mosaic_global_100m_June2013.tif`, 6 GB), public domain. It is a photo mosaic, so it carries some
+  of its own lighting; the explorer takes only its brightness, scaled to a mean albedo of 0.12.
+- **Moon frame and light:** IAU pole and spin of the Moon; earthshine scales with the real phase of Earth seen from there.
 - **Detail below the lidar grid** (rocks, pebbles, ripples, gentle bumps) is procedural, not measured.
   Craters and dune fields are not invented; only the measured relief is there.
 - **Checked against published elevations** (Dec 2026, heights the explorer reads at each point vs NASA/MOLA values):

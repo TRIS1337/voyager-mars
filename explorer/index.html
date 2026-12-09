@@ -28,6 +28,11 @@ canvas{display:block;width:100vw;height:100vh;outline:none}
 #sites input[type=range]{width:100%;margin:0;accent-color:#d9905a;cursor:pointer}
 #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;z-index:9;font:500 14px 'JetBrains Mono',monospace;color:var(--dim);gap:10px}
 #load h1{font:600 34px Barlow,sans-serif;color:var(--ink);margin:0;letter-spacing:.04em}
+#lost{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity 1.2s;z-index:30;color:#fff;text-shadow:0 2px 18px #000}
+#lost.on{opacity:1}#lost b{display:block;font:700 44px Barlow,sans-serif;letter-spacing:.32em}#lost span{display:block;margin-top:6px;font:600 15px Barlow,sans-serif;letter-spacing:.3em;color:#ff9a6a}
+#lost small{display:block;margin-top:12px;font:400 14px Barlow,sans-serif;color:#cfd6de;max-width:560px}
+#cloudFog{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:2;transition:opacity .3s}
+#dieFlash{position:fixed;inset:0;background:#fff8ec;opacity:0;pointer-events:none;z-index:29}
 #banner{position:fixed;top:30%;left:50%;transform:translateX(-50%);font:600 30px Barlow,sans-serif;text-shadow:0 2px 12px #000;opacity:0;transition:opacity .4s;text-align:center;pointer-events:none}
 #banner small{display:block;font:400 14px 'JetBrains Mono',monospace;color:#e5d6c5;margin-top:6px}
 #banner.on{opacity:1}
@@ -95,8 +100,8 @@ body.mapOpen #hud,body.mapOpen #sites,body.mapOpen #net,body.mapOpen #hint{displ
 <div id="load"><h1>MARS</h1><div id="lmsg">Reading NASA MOLA laser-altimeter data…</div></div>
 <div id="hud" class="panel"><div id="place">—</div><div class="big" id="alt">—</div><div id="rows"></div></div>
 <div id="sites" class="panel"><div class="t">Fly to (above)</div></div>
-<div id="hint" class="panel"><b>M</b> Solar System map · warp · <b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · wheel: camera</div>
-<div id="banner"></div>
+<div id="hint" class="panel"><b>M</b> Solar System map · warp · <b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space Ctrl</b> up/down · <b>C</b> look back · <b>H</b> cruise drive · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · wheel: camera</div>
+<div id="banner"></div><div id="lost"></div><div id="dieFlash"></div><div id="cloudFog"></div>
 <div id="lzBox" class="panel" hidden><div class="t">Landing assist · pick a strip (1-3) · K cancels</div><div id="lzList"></div><button id="lzCancel" style="color:var(--dim)">Cancel</button></div>
 <button id="bSpace" class="panel" hidden style="all:unset;position:fixed;right:14px;top:262px;background:rgba(14,10,9,.58);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 14px;font:500 13px Barlow,sans-serif;color:#f3e9dc;cursor:pointer">← Back to the Solar System</button>
 <div id="net"><button id="nOpen">👥 Play online</button>
@@ -134,11 +139,18 @@ addEventListener('error', e => err(String(e.message || e)));
 // R and MU belong to the world you are at (Mars, or another planet after a warp); the Mars systems use R_MARS
 const R_MARS = 3396000, MU_MARS = 4.2828e13, D2R = Math.PI / 180;
 let R = R_MARS, MU = MU_MARS;
+// the worlds with real surface data (B4/C1): the same terrain, sky, light and landing code runs on each. TERR is the one
+// whose terrain is loaded; only one is in memory at a time (the warp between them hides the reload).
+const TB = {
+  mars: { R: R_MARS, MU: MU_MARS, data: '../mars/data/', map2k: '../mars/textures/2k_mars.jpg', map8k: '../mars/textures/8k_mars.jpg', air: 1, ripples: true, hmin: -8200, hmax: 21300 },
+  moon: { R: 1737400, MU: 4.9048695e12, data: '../moon/data/', map2k: '../moon/textures/2k_moon_wac.jpg', map8k: '../moon/textures/8k_moon.jpg', air: 0, ripples: false, hmin: -9200, hmax: 10800 },
+};
+let TERR = 'mars';
 let BODY = { id: 'mars', name: 'Mars' };            // where you are: 'mars', another world's id, or 'transit' (in warp)
 const SP = { ready: false, CRAFT: {} };                        // the Solar System module (filled in near the end)
 const N = 32, MAXL = 17, SPLIT_MAX = 1.9;          // grid per chunk, deepest level (~1.3 m spacing), split distance factor
 let SPLIT = SPLIT_MAX;                              // lowered at run time on slow GPUs (fewer, coarser chunks), raised back when fast
-const DATA = '../mars/data/';
+let DATA = TB.mars.data;
 
 // ---------------------------------------------------------------- renderer, camera at the origin
 const canvas = $('c');
@@ -232,13 +244,15 @@ const INDEX = (() => {
 
 // ---------------------------------------------------------------- atmosphere model (GLSL, shared by ground and sky)
 const ATMO = `
-uniform vec3 uPlanet; uniform vec3 uSunDir; uniform float uSunI;
-const float RP = 3396000.0, RA = 3396000.0 + 90000.0, HS = 11100.0;
+uniform vec3 uPlanet; uniform vec3 uSunDir; uniform float uSunI; uniform float uRP; uniform float uAir;   // body radius; 1 = Mars' air, 0 = none (the Moon)
+#define RP uRP
+#define RA (uRP + 90000.0)
+const float HS = 11100.0;
 const vec3 BETA = vec3(3.1e-5, 3.25e-5, 3.55e-5);   // dust extinction at the datum: vertical optical depth ~0.35 (a clear-season sky)
 const float K_SCAT = 0.022;          // path radiance scale: from orbit the haze softens the ground but does not drown it
 vec2 rsph(vec3 o, vec3 d, float rad){ vec3 oc = o - uPlanet; float b = dot(oc, d), c = dot(oc, oc) - rad*rad, h = b*b - c;
   if (h < 0.0) return vec2(-1.0); h = sqrt(h); return vec2(-b - h, -b + h); }
-float dens(float r){ return exp(-(r - RP)/HS); }
+float dens(float r){ return uAir*exp(-(r - RP)/HS); }
 vec3 sunT(float r, float mu){                              // sunlight left after the dust, with the planet's own shadow
   float hz = -sqrt(max(0.0, 1.0 - (RP*RP)/(r*r)));
   float lit = smoothstep(hz - 0.015, hz + 0.01, mu);
@@ -248,7 +262,7 @@ vec3 phaseCol(float mu){                                   // dust scatters butt
   float f = pow(max(mu, 0.0), 8.0);
   return mix(vec3(0.95, 0.60, 0.34), vec3(0.40, 0.62, 1.05), smoothstep(0.90, 0.997, mu))*(0.30 + 3.2*f) + vec3(0.10, 0.07, 0.05); }
 vec3 scatter(vec3 d, float tMax, out vec3 T){
-  T = vec3(1.0); vec2 ta = rsph(vec3(0.0), d, RA); if (ta.y < 0.0) return vec3(0.0);
+  T = vec3(1.0); if (uAir <= 0.0) return vec3(0.0); vec2 ta = rsph(vec3(0.0), d, RA); if (ta.y < 0.0) return vec3(0.0);
   float t0 = max(ta.x, 0.0), t1 = min(ta.y, tMax); if (t1 <= t0) return vec3(0.0);
   const int NS = 14; float dt = (t1 - t0)/float(NS); vec3 L = vec3(0.0); vec3 ph = phaseCol(dot(d, uSunDir));
   for (int i = 0; i < NS; i++){
@@ -256,10 +270,10 @@ vec3 scatter(vec3 d, float tMax, out vec3 T){
     L += T*sunT(r, dot(q/r, uSunDir))*de*BETA*dt*ph; T *= exp(-BETA*de*dt); }
   return L*uSunI; }
 `;
-const atmoU = { uPlanet: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(1, 0, 0) }, uSunI: { value: 22 } };
+const atmoU = { uPlanet: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(1, 0, 0) }, uSunI: { value: 22 }, uRP: { value: 3396000 }, uAir: { value: 1 } };
 
 // ---------------------------------------------------------------- terrain material
-const colTex = new THREE.TextureLoader().load('../mars/textures/2k_mars.jpg', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; });
+const colTex = new THREE.TextureLoader().load(TB.mars.map2k, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; });
 colTex.wrapS = THREE.RepeatWrapping; colTex.generateMipmaps = true; colTex.minFilter = THREE.LinearMipmapLinearFilter;
 // close-up ground scans (Poly Haven, CC0; prepared by tools/textures/prep_ground.py)
 const groundTex = (f, srgb) => new THREE.TextureLoader().load('textures/ground/' + f, t => {
@@ -268,8 +282,13 @@ const GROUND_P = 12.5;                                  // the scans repeat ever
 // Sharper real colour (USGS Viking MDIM 2.1 mosaic, graded to match the 2k map; tools/dem/tile_color.py):
 // an 8k global map replaces the 2k one once loaded; a window of 3x3 tiles at 64 px/deg (~926 m, 45 deg square) follows
 // you; near a landing site, its 256 px/deg (~231 m) crop goes on top. Missing files just leave the coarser map.
-{ const img = new Image(); img.onload = () => { if (renderer.capabilities.maxTextureSize >= 8192){ colTex.image = img; colTex.needsUpdate = true; } };
-  img.src = '../mars/textures/8k_mars.jpg'; }
+function loadTerrMap(b){                                  // the body's 2k map at once, its 8k map when it has loaded
+  const want = TERR, i2 = new Image(), i8 = new Image();
+  i2.onload = () => { if (TERR === want && !colTex.userData.big){ colTex.image = i2; colTex.needsUpdate = true; } };
+  i8.onload = () => { if (TERR === want && renderer.capabilities.maxTextureSize >= 8192){ colTex.image = i8; colTex.userData.big = true; colTex.needsUpdate = true; } };
+  colTex.userData.big = false; i2.src = b.map2k; i8.src = b.map8k;
+}
+loadTerrMap(TB.mars);
 const CW = { cv: document.createElement('canvas'), tc: -1, busy: false, imgs: new Map(), sites: null, site: null, siteBusy: false };
 CW.cv.width = CW.cv.height = 2880; CW.cx = CW.cv.getContext('2d');
 CW.tex = new THREE.CanvasTexture(CW.cv); CW.tex.colorSpace = THREE.SRGBColorSpace; CW.tex.anisotropy = 8; CW.tex.wrapS = CW.tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -282,7 +301,7 @@ function cwImg(src){                                      // tile images, kept f
   return p;
 }
 function cwUpdate(){
-  if (BODY.id !== 'mars') return;
+  if (BODY.id !== TERR) return;
   const U = terrMat.uniforms, [lat, lon0] = dirLatLon(v3.norm(camPos)), lon = lon0 > 180 ? lon0 - 360 : lon0;
   const tx = Math.min(23, Math.floor((lon + 180) / 15)), ty = Math.min(11, Math.floor((90 - lat) / 15)), tc = ty * 24 + tx;
   if (tc !== CW.tc && !CW.busy){
@@ -312,7 +331,8 @@ const terrMat = new THREE.ShaderMaterial({
     tWin: { value: CW.tex }, uWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uWinOn: { value: 0 }, tSite: { value: CW.stex }, uSite: { value: new THREE.Vector4(0, 0, 1, 1) }, uSiteOn: { value: 0 },
     tGS: { value: groundTex('sand_d.jpg', true) }, tGSn: { value: groundTex('sand_n.jpg') }, tGR: { value: groundTex('rock_d.jpg', true) }, tGRn: { value: groundTex('rock_n.jpg') },
     uTO: { value: new THREE.Vector3() }, uLampK: { value: 70 }, uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }, uLampOn: { value: 0 },
-    tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShOn: { value: new THREE.Vector2(0, 0) }, uTx: { value: new THREE.Vector2(1, 1) }, uBias: { value: new THREE.Vector2(0, 0) }, uSplitK: { value: SPLIT_MAX - 0.7 }, uNO: { value: new THREE.Vector2(0, 0) } }, atmoU),
+    tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShOn: { value: new THREE.Vector2(0, 0) }, uTx: { value: new THREE.Vector2(1, 1) }, uBias: { value: new THREE.Vector2(0, 0) }, uSplitK: { value: SPLIT_MAX - 0.7 }, uNO: { value: new THREE.Vector2(0, 0) },
+    uBody: { value: 0 }, uAlbK: { value: 0.5 }, uEarthL: { value: new THREE.Vector3() } }, atmoU),
   vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 uniform mat4 uM0; uniform mat4 uM1; uniform float uSplitK; uniform vec2 uNO;
@@ -357,6 +377,7 @@ float shPCF(sampler2D m, vec4 s, float tx, float bias){
   return a/16.0; }
 float inBox(vec4 s){ vec3 c = s.xyz/s.w; vec2 e = min(c.xy, 1.0 - c.xy); return (c.z > 1.0) ? 0.0 : smoothstep(0.0, 0.08, min(e.x, e.y)); }
 uniform sampler2D tGS; uniform sampler2D tGSn; uniform sampler2D tGR; uniform sampler2D tGRn; uniform vec3 uTO;
+uniform float uBody; uniform float uAlbK; uniform vec3 uEarthL;    // 0 Mars, 1 the Moon; Moon albedo scale; earthshine (direction x strength)
 vec3 triCol(sampler2D t, vec3 P, vec3 w){ return texture2D(t, P.zy).rgb*w.x + texture2D(t, P.xz).rgb*w.y + texture2D(t, P.xy).rgb*w.z; }
 vec3 tnm(vec2 uv, float k){ return mix(texture2D(tGSn, uv).xyz, texture2D(tGRn, uv*0.8).xyz, k)*2.0 - 1.0; }
 vec3 triNrm(vec3 P, vec3 N, vec3 w, float k){            // tri-planar normal mapping, "whiteout" blend
@@ -414,18 +435,32 @@ void main(){
   // close up: real scanned ground (Poly Haven gravelly sand and dry rocky ground), projected along the three axes and
   // blended by the surface normal. It adds brightness detail and bumps only (the colour stays the map's), on sand
   // and dust the sand scan, on basalt patches and slopes the rocky one; it fades out by ~170 m.
+  if (uBody > 0.5){
+    // the Moon: grey-brown regolith, its brightness straight from the LROC WAC map (scaled so the mean normal albedo is
+    // ~0.12: maria ~0.07, highlands ~0.18), with the same fine brightness variation below the map's pixels
+    alb = vec3(dot(tx, vec3(0.3333)))*uAlbK*vec3(1.03, 1.0, 0.95)*(1.0 + (sm - 0.5)*0.2*fm + (fine - 0.5)*0.3*ff);
+    basalt = 0.0; sandF = 0.0;
+  }
   float gd = 1.0 - smoothstep(50.0, 170.0, dist);
   if (gd > 0.0){
     vec3 Pg = (vRel + uTO)/2.5, w = pow(abs(N), vec3(6.0)); w /= w.x + w.y + w.z;
     float rk = clamp(basalt*0.9 + smoothstep(0.06, 0.25, slope) + (mid - 0.55)*0.8*fm, 0.0, 1.0)*(1.0 - sandF);
     vec3 det = mix(triCol(tGS, Pg, w), triCol(tGR, Pg*0.8, w), rk)*2.0;
+    det = mix(det, vec3(dot(det, vec3(0.3333))), uBody);                       // on the Moon the scans' brightness only
     alb *= mix(vec3(1.0), det, gd);
     N = normalize(mix(N, triNrm(Pg, N, w, rk), gd));
   }
   vec3 Ts = sunT(r, dot(up, uSunDir));
   float ndl = max(dot(N, uSunDir), 0.0);
   float day = smoothstep(-0.25, 0.25, dot(up, uSunDir));
-  vec3 skyAmb = vec3(0.42, 0.29, 0.20)*0.36*day*(0.6 + 0.4*dot(N, up));     // the bright dusty sky fills the shadows
+  vec3 skyAmb = vec3(0.42, 0.29, 0.20)*0.36*day*(0.6 + 0.4*dot(N, up))*uAir;     // the bright dusty sky fills the shadows (none on the Moon)
+  if (uBody > 0.5){                                                                  // the Moon: no sky, so shadows are black but for
+    skyAmb = vec3(0.6, 0.7, 0.9)*length(uEarthL)*max(dot(N, normalize(uEarthL + 1e-6)), 0.0)   // earthshine
+           + vec3(0.004)*day*(0.5 + 0.5*dot(N, up));                                 // and a little light bounced off sunlit ground
+    // lunar photometry (lunar-Lambert, McEwen): regolith scatters back toward the sun, so the full Moon looks flat
+    // and slopes facing you do not darken toward the limb
+    float ndv = max(dot(N, normalize(-vRel)), 0.02); ndl = mix(ndl, 2.0*ndl/(ndl + ndv), 0.55);
+  }
   float sh = 1.0;
   if (ndl > 0.0){
     float tn = sqrt(max(0.0, 1.0 - ndl*ndl))/max(ndl, 0.05);                  // a little slope-scaled bias on top
@@ -648,7 +683,7 @@ let EXAG = 1;                                                       // terrain h
 class Node {
   constructor(face, level, u0, v0, size, parent){
     const ex = parent ? parent.ex : EXAG;                            // a tree is built for one exaggeration
-    Object.assign(this, { face, level, u0, v0, size, parent, ex, kids: null, mesh: null, state: 'none', hts: null, mn: -8200 * ex, mx: 21300 * ex, dead: false });
+    Object.assign(this, { face, level, u0, v0, size, parent, ex, kids: null, mesh: null, state: 'none', hts: null, mn: TB[TERR].hmin * ex, mx: TB[TERR].hmax * ex, dead: false });
     this.dir = cubeDir(face, u0 + size / 2, v0 + size / 2);
     this.c = v3.mul(this.dir, R);                                  // chunk origin (vertices are relative to it)
     this.edge = R * size * Math.PI / 4;
@@ -669,7 +704,7 @@ function swapRoots(){
   const k = newRoots[0].ex / roots[0].ex, lift = p => { const d = v3.norm(p), g = groundAt(d); return g === null ? p : v3.mul(d, v3.len(p) + g * (k - 1)); };
   S.pos = lift(S.pos); if (A.on) A.pos = lift(A.pos);
   for (let f = 0; f < roots.length; f++){ dispose(roots[f]); roots[f] = newRoots[f]; }
-  newRoots = null; RK.gen++; RK.cells.clear(); RK.dirty = true;     // rocks again, on the new ground
+  newRoots = null; RK.gen++; RK.cells.clear(); RK.dirty = true; RK.inflight = 0;     // rocks again, on the new ground
 }
 function request(n){
   if (n.state !== 'none') return;
@@ -687,7 +722,7 @@ function pump(){
 }
 // finished chunks wait here and are turned into meshes a few per frame, so a burst of arrivals never stalls a frame
 const arrived = [];
-function onChunk(m){ inflight--; arrived.push(m); }
+function onChunk(m){ if (pending.has(m.id)){ inflight--; arrived.push(m); } }   // (replies for another world's terrain are dropped)
 function takeChunks(){
   const t0 = performance.now();
   for (let k = 0; arrived.length && (k < 2 || performance.now() - t0 < 3); k++) makeChunk(arrived.shift());
@@ -712,7 +747,7 @@ function dispose(n){
 }
 let drawn = 0, nodesLive = 0;
 function hiddenByHorizon(n, camR){
-  const Rmin = R - 8300 * n.ex; if (camR <= Rmin) return false;
+  const Rmin = R + (TB[TERR].hmin - 100) * n.ex; if (camR <= Rmin) return false;
   const hd = Math.sqrt(camR * camR - Rmin * Rmin), top = R + n.mx + 20;
   return v3.len(v3.sub(n.bc, camPos)) - n.br > hd + Math.sqrt(Math.max(0, top * top - Rmin * Rmin));
 }
@@ -733,7 +768,7 @@ function visit(n, camR){
 // ground elevation under a direction, from the chunk actually drawn there (children only once all four are in,
 // exactly as visit() swaps them), so feet, prints and rocks sit on the surface you see
 function groundAt(d){
-  if (BODY.id !== 'mars') return null;                              // other worlds: no surface data yet (phase C)
+  if (BODY.id !== TERR) return null;                                // worlds without surface data (or not loaded)
   const [f, u, v] = dirFace(d); let n = roots[f], best = null;
   while (n && n.state === 'ready'){ best = n; if (!n.kids || !n.kids.every(k => k.state === 'ready')) break; const h = n.size / 2, q = (u >= n.u0 + h ? 1 : 0) + (v >= n.v0 + h ? 2 : 0); n = n.kids[q]; }
   if (!best) return null;
@@ -912,11 +947,11 @@ for (const s of [-1, 1]){
   if (kestrelParts) continue;
   const bell = lathe([[0.5, -8.55], [0.62, -9.35], [0.58, -9.38], [0.45, -8.6]], 28, mNoz); bell.position.x = s * ENG_X; bell.position.y = 0.06; ship.add(bell);
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.05, 8, 28), mAcc); band.position.set(s * ENG_X, 0.06, 4.4); ship.add(band); }
-// fins, asymmetric again: a tall one canted out on the left engine, a short one on the right
+// fins: a matched pair canted out over the engines
 function fin(x, hgt, cant, mat){ const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(-2.4 * hgt / 2.6, hgt); s.lineTo(-3.6 * hgt / 2.6, hgt); s.lineTo(-3.0, 0); s.lineTo(0, 0);
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 }); g.rotateY(Math.PI / 2);
   const m = new THREE.Mesh(g, mat); m.position.set(x, 0.55, 4.0); m.rotation.z = cant; return m; }
-if (!kestrelParts) ship.add(fin(-ENG_X - 0.1, 2.5, 0.32, mHull), fin(ENG_X + 0.1, 1.3, -0.32, mHull));
+if (!kestrelParts) ship.add(fin(-ENG_X - 0.1, 2.5, 0.32, mHull), fin(ENG_X + 0.1, 2.5, -0.32, mHull));
 const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mStrobe); strobe.position.set(-ENG_X - 0.1 - Math.sin(0.32) * 2.56, 0.55 + Math.cos(0.32) * 2.56, 6.9); ship.add(strobe);
 // lights you can see from outside: soft halos round the red and green nav lights and the white strobe, and a landing
 // light under the nose that comes on with the gear and lights the ground (terrain shader) and the rocks (a spot light)
@@ -926,7 +961,7 @@ const KL = {};
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(c);
   const halo = (col, s, p) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
     sp.scale.setScalar(s); sp.position.copy(p); sp.renderOrder = 6; ship.add(sp); return sp; };
-  KL.navL = halo(0xff2a18, 1.4, navL.position); KL.navR = halo(0x22ff66, 1.4, navR.position); KL.strobe = halo(0xffffff, 3.4, strobe.position);
+  KL.navL = halo(0xff2a18, 1.4, navL.position); KL.navR = halo(0x22ff66, 1.4, navR.position); KL.strobe = halo(0xffffff, 1.7, strobe.position);
   KL.land = halo(0xfff0d8, 2.2, new THREE.Vector3(0, -0.5, -9.7));
   KL.spot = new THREE.SpotLight(0xfff2de, 0, 900, 0.42, 0.55, 2); KL.spot.position.set(0, -0.5, -9.7); KL.spot.target.position.set(0, -0.5 - 0.42, -10.7);
   ship.add(KL.spot, KL.spot.target); KL.lvl = 0; }
@@ -1167,6 +1202,7 @@ function faceDir(target){ // point the nose at a world position, top toward loca
 }
 const keys = {};
 let mouseDX = 0, mouseDY = 0, locked = false, camDist = 34, camQ = new THREE.Quaternion();
+const CAM = { lb: 0, bk: 0, ck: 0, fov: 0, bank: 0, nod: 0 }, _yAx = new THREE.Vector3(0, 1, 0), _qc = new THREE.Quaternion(), _eu = new THREE.Euler();
 canvas.addEventListener('click', () => { if (!locked){ try { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 addEventListener('mousemove', e => { if (locked){ mouseDX += e.movementX; mouseDY += e.movementY; } });
@@ -1194,6 +1230,7 @@ addEventListener('keydown', e => {
   if (AP.mode === 'pick' && (e.code.startsWith('Digit') || e.code === 'Enter')){ const k = e.code === 'Enter' ? 1 : +e.code.slice(5); if (k >= 1 && k <= AP.cands.length) apEngage(k - 1); return; }
   if (e.code === 'KeyV' && !e.repeat){ S.assist = !S.assist; banner(S.assist ? 'FLIGHT ASSIST ON' : 'NEWTONIAN', S.assist ? 'holds position against gravity, damps drift' : 'momentum is yours: orbit, fall, coast', 2.2); }
   if (e.code === 'KeyG' && !e.repeat){ S.gearDown = !S.gearDown; }
+  if (e.code === 'KeyH' && !e.repeat){ cruiseToggle(); }
   if (e.code === 'KeyT' && !e.repeat){ sunOverride = null; timeOffset += (e.shiftKey ? -1 : 1) * 1.5 * 3600e3 * 1.0274912517; tickTime();
     const lon = dirLatLon(v3.norm(A.on ? A.pos : S.pos))[1]; banner(localTime(lon), (timeOffset ? 'time shifted ' + (timeOffset / 3600e3 / 1.0274912517).toFixed(1) + ' h' : 'now') + ' · Y: back to now', 1.6); }
   if (e.code === 'KeyF' && !e.repeat){ firstPerson = !firstPerson; banner(firstPerson ? (A.on ? 'HELMET VIEW' : 'COCKPIT VIEW') : 'CHASE VIEW', firstPerson && !A.on ? 'hold the right mouse button to look around · F to switch' : 'F to switch', 1.8); }
@@ -1204,9 +1241,22 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 // places from the old explorer: the six high-resolution sites and the big features
-const PLACES = [['Olympus Mons', 18.65, 226.2], ['Valles Marineris', -9.5, 288], ['Gale Crater', -4.59, 137.44], ['Jezero Crater', 18.44, 77.45], ['Noctis Labyrinthus', -7, 258], ['Gusev Crater', -14.57, 175.47]];
-const FEATS = [['Hellas Planitia', -42.4, 70.5], ['Argyre Planitia', -49.7, 316.0], ['Utopia Planitia', 46.7, 117.5], ['Elysium Mons', 25.0, 147.2], ['Arsia Mons', -8.3, 239.9], ['Pavonis Mons', 1.5, 247.0], ['Ascraeus Mons', 11.9, 255.9], ['Syrtis Major', 8.4, 69.5], ['Acidalia Planitia', 46.7, 337.0], ['Meridiani Planum', -1.95, 354.47], ['Isidis Planitia', 12.9, 87.0], ['North polar cap', 85, 0], ['South polar cap', -85, 0]];
-PLACES.forEach((p, i) => { const b = document.createElement('button'); b.textContent = `${i + 1}  ${p[0]}`; b.onclick = () => { goTo(p); b.blur(); }; $('sites').appendChild(b); });
+const MARS_PLACES = [['Olympus Mons', 18.65, 226.2], ['Valles Marineris', -9.5, 288], ['Gale Crater', -4.59, 137.44], ['Jezero Crater', 18.44, 77.45], ['Noctis Labyrinthus', -7, 258], ['Gusev Crater', -14.57, 175.47]];
+// the Moon: the Apollo sites and three famous craters, each with a 256 px/deg (~118 m) LOLA crop
+const MOON_PLACES = [['Apollo 11 · Tranquility Base', 0.674, 23.473, 'moon'], ['Apollo 15 · Hadley Rille', 26.132, 3.634, 'moon'], ['Apollo 17 · Taurus-Littrow', 20.191, 30.772, 'moon'],
+  ['Tycho crater', -43.31, 348.64, 'moon'], ['Copernicus crater', 9.62, 339.92, 'moon'], ["Chang'e 4 · Von Kármán", -45.444, 177.588, 'moon']];
+const MOON_FEATS = [['Mare Tranquillitatis', 8.5, 31.4], ['Mare Serenitatis', 28.0, 17.5], ['Mare Imbrium', 32.8, 344.4], ['Oceanus Procellarum', 18.4, 302.7], ['Mare Crisium', 17.0, 59.1],
+  ['Mare Nubium', -21.3, 343.4], ['Mare Fecunditatis', -7.8, 51.3], ['Mare Nectaris', -15.2, 35.5], ['Mare Frigoris', 56.0, 1.4], ['Montes Apenninus', 18.9, 356.5],
+  ['Mare Orientale', -19.4, 267.2], ['South Pole-Aitken basin', -53.0, 191.0], ['Clavius crater', -58.4, 345.9], ['Aristarchus crater', 23.7, 312.5], ['North pole', 89, 0], ['South pole', -89, 0]];
+let PLACES = MARS_PLACES;
+const MARS_FEATS = [['Hellas Planitia', -42.4, 70.5], ['Argyre Planitia', -49.7, 316.0], ['Utopia Planitia', 46.7, 117.5], ['Elysium Mons', 25.0, 147.2], ['Arsia Mons', -8.3, 239.9], ['Pavonis Mons', 1.5, 247.0], ['Ascraeus Mons', 11.9, 255.9], ['Syrtis Major', 8.4, 69.5], ['Acidalia Planitia', 46.7, 337.0], ['Meridiani Planum', -1.95, 354.47], ['Isidis Planitia', 12.9, 87.0], ['North polar cap', 85, 0], ['South polar cap', -85, 0]];
+let FEATS = MARS_FEATS;
+function buildSites(){                                   // the site buttons of the world you are at (or are flying to)
+  for (const b of [...$('sites').querySelectorAll('button.site')]) b.remove();
+  const after = $('sites').querySelector('.t');
+  PLACES.slice().reverse().forEach((p, ri) => { const i = PLACES.length - 1 - ri, b = document.createElement('button'); b.className = 'site'; b.textContent = `${i + 1}  ${p[0]}`; b.onclick = () => { goTo(p); b.blur(); }; after.after(b); });
+}
+buildSites();
 { const b = document.createElement('button'); b.className = 'lzb'; b.textContent = '✈  Landing assist (K)'; b.onclick = () => { b.blur(); apToggle(); }; $('sites').appendChild(b); }
 { // terrain height exaggeration: 1× (true heights) by default
   const w = document.createElement('label'); w.className = 'ex';
@@ -1217,7 +1267,8 @@ PLACES.forEach((p, i) => { const b = document.createElement('button'); b.textCon
   $('exS').onchange = () => { const v = +$('exS').value; setExag(v); $('exS').blur(); banner('TERRAIN HEIGHT ' + lab(v).toUpperCase(), v === 1 ? 'real MOLA elevations' : 'exaggerated: for looking, not for measuring', 2.5); };
 }
 function goTo(p){ // 60 km up and 120 km out, looking at it, at rest
-  if (BODY.id !== 'mars' || (SP.warp && SP.warp.phase !== 'off')){ if (SP.ready && SP.warp.phase === 'off') spWarp('mars', p); return; }   // elsewhere: warp back
+  const pb = p[3] || 'mars';
+  if (BODY.id !== pb || (SP.warp && SP.warp.phase !== 'off')){ if (SP.ready && SP.warp.phase === 'off') spWarp(pb, p); return; }   // elsewhere: warp there
   if (A.on){ A.on = false; astro.visible = false; helmetLamp.intensity = 0; lampSpill.intensity = 0; updateHint(); }   // back aboard first
   apOff(); S.roll = false;
   const d = latLonDir(p[1], p[2]), tgt = v3.mul(d, R + 2000), east = v3.norm([-d[2], 0, d[0]]);
@@ -1241,13 +1292,22 @@ function marsTime(ms){
   return { Ls, dec, eot, mst, subE: ((360 - subW) % 360 + 360) % 360, W: ((176.630 + 350.89198226 * dt) % 360 + 360) % 360, dt };
 }
 let sunLon = 268, SUN_DEC = 11 * D2R;
+// the frame you are in: turning with Mars or the Moon on their surfaces (IAU pole and spin), fixed to the stars elsewhere
+function orientFrame(){
+  if (BODY.id === 'mars') orientStars(MT.W);
+  else if (SP.ready && BODY.id === 'moon') bodyFrameQ(SP.BODIES.moon, starGroup.quaternion);
+  else if (SP.ready) starGroup.quaternion.copy(SP.qC);
+}
 function tickTime(){ MT = marsTime(Date.now() + timeOffset); sunLon = sunOverride ?? MT.subE; SUN_DEC = MT.dec * D2R;
-  if (BODY.id === 'mars') orientStars(MT.W); else if (SP.ready) starGroup.quaternion.copy(SP.qC);
+  orientFrame();
   if (SP.ready) SP.update(MT.dt);
   updatePlanets(MT.dt); }
 const sunDir = () => { if (BODY.id !== 'mars' && SP.ready) return SP.sun; const l = sunLon * D2R; return [Math.cos(SUN_DEC) * Math.cos(l), Math.sin(SUN_DEC), -Math.cos(SUN_DEC) * Math.sin(l)]; };
 // local true solar time at an east longitude, as "hh:mm"
-const localTime = lonE => { const h = ((MT.mst - (360 - lonE) / 15 + MT.eot / 15) % 24 + 24) % 24; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'); };
+const hhmm = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0');
+const sunLonNow = () => { const sd = sunDir(); return Math.atan2(-sd[2], sd[0]) / D2R; };     // subsolar east longitude
+const localTime = lonE => { if (BODY.id === 'moon') return hhmm(((12 + (lonE - sunLonNow()) / 15) % 24 + 24) % 24) + ' lunar';
+  const h = ((MT.mst - (360 - lonE) / 15 + MT.eot / 15) % 24 + 24) % 24; return String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'); };
 // ---- the clock: real time by default; the map's time controls run it faster, slower, backward or pause it.
 // Kept within 1980-2100 (the planets' elements and the probes' straight-line coasting are good there).
 const RATES = [[-31557600, '−1 year / s'], [-2629800, '−1 month / s'], [-604800, '−1 week / s'], [-86400, '−1 day / s'], [-3600, '−1 hour / s'], [0, 'Paused'], [1, 'Real time'],
@@ -1308,7 +1368,7 @@ function pollPad(dt){
       if (bt(0)) want.add('Space'); if (bt(1)) want.add('ShiftLeft'); if (bt(13)) want.add('KeyE'); if (bt(12)) want.add('KeyL');
     } else {
       GP.lx = lx; GP.ly = ly;
-      if (rx < -0.3) want.add('KeyA'); if (rx > 0.3) want.add('KeyD'); if (ry < -0.3) want.add('Space'); if (ry > 0.3) want.add('KeyC');
+      if (rx < -0.3) want.add('KeyA'); if (rx > 0.3) want.add('KeyD'); if (ry < -0.3) want.add('Space'); if (ry > 0.3) want.add('ControlLeft');
       if (bt(7)) want.add('KeyW'); if (bt(6)) want.add('KeyS'); if (bt(4)) want.add('KeyQ'); if (bt(5)) want.add('KeyE');
       if (bt(0)) want.add('ShiftLeft'); if (bt(2)) want.add('KeyX'); if (bt(1)) want.add('KeyZ');
       if (bt(9)) want.add('KeyG'); if (bt(8)) want.add('KeyV'); if (bt(13)) want.add('KeyE');
@@ -1335,13 +1395,23 @@ function readStick(dt){
 function step(dt){
   if (S.roll){ rollStep(dt); return; }
   const k = keys, up = v3.norm(S.pos), r = v3.len(S.pos);
-  if (AP.mode === 'fly' && (k.KeyW || k.KeyS || k.KeyA || k.KeyD || k.Space || k.KeyC || k.KeyQ || k.KeyE || k.KeyX || k.KeyZ)) apOff('you have control');
+  if (AP.mode === 'fly' && (k.KeyW || k.KeyS || k.KeyA || k.KeyD || k.Space || k.ControlLeft || k.ControlRight || k.KeyQ || k.KeyE || k.KeyX || k.KeyZ)) apOff('you have control');
   if (AP.mode === 'fly') cmd.set(0, 0, 0);
   // orientation: assist damps what you don't command
   const qv = S.q, fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qv), shipUp = new THREE.Vector3(0, 1, 0).applyQuaternion(qv), right = new THREE.Vector3(1, 0, 0).applyQuaternion(qv);
   S.w.lerp(cmd, Math.min(1, dt * (S.assist ? 7 : 2.5)));
   const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(S.w.x * dt, S.w.y * dt, S.w.z * dt, 'XYZ'));
   S.q.multiply(dq).normalize();
+  // landing help (assist on, low and slow): the gear comes down by itself, and with no pitch/roll input the ship
+  // levels itself over the last ~100 m, so a touchdown only needs a gentle sink (Ctrl) and no sideways drift
+  if (S.assist && AP.mode !== 'fly' && BODY.id === TERR && S.agl < 140 && !S.landed){
+    const spd = v3.len(S.vel);
+    if (!S.gearDown && spd < 90 && S.vs < 1){ S.gearDown = true; banner('GEAR DOWN', 'automatic below 140 m · G to raise', 1.4); }
+    if (S.gearDown && Math.abs(cmd.x) < 0.05 && Math.abs(cmd.z) < 0.05){
+      const fh = v3.sub([fwd.x, fwd.y, fwd.z], v3.mul(up, v3.dot([fwd.x, fwd.y, fwd.z], up)));
+      if (v3.len(fh) > 0.05) S.q.slerp(quatLook(v3.norm(fh), up), Math.min(1, dt * 1.6 * (1 - S.agl / 160)));
+    }
+  }
   // forces (m/s^2): main engine, RCS, gravity, drag
   const boost = k.ShiftLeft || k.ShiftRight, alt = r - R;
   // main engine: burns fuel (boost far faster); dry tanks leave you RCS and the flight computer to land on
@@ -1350,7 +1420,7 @@ function step(dt){
   if (AP.mode !== 'fly') S.thrust += ((k.KeyW && hasFuel ? (boost ? 1 : 0.6) : 0) - S.thrust) * Math.min(1, dt * 6);
   let a = v3.mul([fwd.x, fwd.y, fwd.z], main);
   const g = MU / (r * r);
-  const vert = (k.Space ? 1 : 0) - (k.KeyC || k.ControlLeft ? 1 : 0);
+  const vert = (k.Space ? 1 : 0) - (k.ControlLeft || k.ControlRight ? 1 : 0);
   if (AP.mode === 'fly'){ a = apAccel(dt, up, g); S.fuel = Math.max(0, S.fuel - dt * 0.02); }
   else {
   const rcs = 9;
@@ -1395,7 +1465,7 @@ function step(dt){
     if (bottom < 0){
       const upright = shipUp.dot(new THREE.Vector3(...d));
       const hv0 = v3.sub(S.vel, v3.mul(d, S.vs)), hs0 = v3.len(hv0);
-      if (S.gear > 0.9 && upright > 0.8 && hs0 > 4 && hs0 < 160 && S.vs > -4.5){
+      if (S.gear > 0.9 && upright > 0.75 && hs0 > 4 && hs0 < 160 && S.vs > -6){
         // touchdown on the wheels, like a plane: score it now, then roll out on the ground
         const fw = [fwd.x, fwd.y, fwd.z], fh = v3.norm(v3.sub(fw, v3.mul(d, v3.dot(fw, d)))), side = Math.abs(v3.dot(hv0, v3.norm(vcross(fh, d))));
         const cl = AP.mode === 'fly' ? Math.abs(apRel().l) : null;
@@ -1404,7 +1474,7 @@ function step(dt){
         banner('TOUCHDOWN', `${AP.td.vs.toFixed(1)} m/s down · ${hs0.toFixed(0)} m/s along the ground · ${AP.mode === 'fly' ? 'braking' : 'S brakes · A D steer'}`, 2);
         return;
       }
-      if (S.gear > 0.9 && v3.len(S.vel) < 7 && upright > 0.8){
+      if (S.gear > 0.9 && v3.len(S.vel) < 9 && upright > 0.7){
         // landing score: sink rate, sideways slide, how level the ship sits, and how flat the ground is under the legs
         const hs = v3.len(v3.sub(S.vel, v3.mul(d, S.vs))), vs = Math.abs(S.vs);
         const slope = (() => { const e = v3.norm(vcross(d, [0, 1, 0])), n = v3.norm(vcross(d, e)), q = (o, s) => { const dd = v3.norm(v3.add(S.pos, v3.add(v3.mul(e, o * 4), v3.mul(n, s * 4)))), h = groundAt(dd); return h === null ? gh : h; };
@@ -1414,17 +1484,182 @@ function step(dt){
         S.pos = v3.mul(d, R + gh + GEAR_H); S.vel = [0, 0, 0]; S.w.set(0, 0, 0); S.landed = true;
         S.lastScore = score;
         banner(`${grade} · ${score}`, `${vs.toFixed(1)} m/s down · ${hs.toFixed(1)} m/s sideways · ground slope ${slope.toFixed(0)}° · ${dirLatLon(d).map((x, i) => i ? x.toFixed(2) + '°E' : x.toFixed(2) + '°').join(' ')}`, 4);
-      } else if (v3.len(S.vel) > 12 || upright < 0.5){ crash(); }
+      } else if (v3.len(S.vel) > 18 || upright < 0.4){ crash(); }
       else { S.pos = v3.add(S.pos, v3.mul(d, -bottom)); const vn = v3.dot(S.vel, d); if (vn < 0) S.vel = v3.sub(S.vel, v3.mul(d, vn * 1.3)); }
     }
   } else S.agl = alt;
   void p0;
 }
 function crash(){
-  S.crashed = performance.now(); S.vel = [0, 0, 0];
-  banner('CRASHED', 'land with the gear down (G), slower than 7 m/s, level · back up in a moment', 3);
-  setTimeout(() => { const d = v3.norm(S.pos); S.pos = v3.mul(d, v3.len(S.pos) + 1500); S.crashed = 0; S.w.set(0, 0, 0); faceDir(v3.add(S.pos, v3.mul(v3.norm([-d[2], 0, d[0]]), 1000))); }, 2500);
-  apOff();
+  const sp = v3.len(S.vel), d = v3.norm(S.pos), vn = v3.dot(S.vel, d);
+  if (sp > 60 && -vn < 0.45 * sp){                     // a glancing blow at speed: it bounces off, losing parts as it goes
+    S.vel = v3.mul(v3.sub(S.vel, v3.mul(d, vn * 1.35)), 0.6); S.pos = v3.add(S.pos, v3.mul(d, 3));
+    shipDie('breakup', 'clipped the ground at ' + fmtV(sp) + ' · keep more height over ridges');
+  } else shipDie('impact', 'hit the ground at ' + fmtV(sp) + ' · land with the gear down, slower than 9 m/s, level');
+}
+
+// ---------------------------------------------------------------- dangers
+// Entry: more than ~60 kPa of dynamic pressure (e.g. 4 km/s at 5 km up on Mars) for over half a second tears the ship
+// up. The Sun: the hull's equilibrium temperature is 278 K / sqrt(distance in AU); it glows from ~900 K and melts at
+// 1,900 K (about 0.02 AU out). Gas giants: below ~1 % of their radius above the 1-bar cloud tops the winds and
+// lightning take over; under the cloud tops the ship is lost.
+const HZ = { q: 0, qT: 0, hull: 0, cloud: 0, msg: '' };
+const GAS_WHY = { jupiter: "a storm in Jupiter's ammonia clouds tore the ship apart · 600 km/h winds and lightning",
+  saturn: "Saturn's equatorial jet, 1,800 km/h, ripped the ship apart", uranus: 'methane-ice winds at −200 °C shredded the ship',
+  neptune: 'the fastest winds in the Solar System, 2,100 km/h, tore the ship apart' };
+function hazards(dt){
+  HZ.msg = ''; HZ.cloud = 0; if (DIE.on || A.on || S.crashed) return;
+  const alt = v3.len(S.pos) - R, sp = v3.len(S.vel);
+  HZ.q = 0.5 * rho(alt) * sp * sp; HZ.qT = HZ.q > 60000 ? HZ.qT + dt : 0;
+  if (HZ.q > 30000) HZ.msg = `AERO LOAD ${Math.round(HZ.q / 1000)} kPa · SLOW DOWN`;
+  if (HZ.qT > 0.6){ shipDie('breakup', `came in at ${fmtV(sp)}: ${Math.round(HZ.q / 1000)} kPa of air pressure tore the ship up · slow down before the thick air`); return; }
+  if (BODY.id === 'mars') for (const m of MOONS){ if (v3.len(v3.sub(S.pos, m.pos)) < m.size[2] * 1000){ shipDie('breakup', `hit ${m.name} at ${fmtV(v3.len(v3.sub(S.vel, m.vel)))}`); return; } }
+  if (!SP.ready || BODY.id === 'transit' || !SP.obs) return;
+  const rs = v3.len(v3.sub(bodyRel('sun'), S.pos)); HZ.hull = 278 / Math.sqrt(rs / AU);
+  if (HZ.hull > 900){ HZ.msg = `HULL ${Math.round(HZ.hull).toLocaleString('en')} K · TURN AWAY FROM THE SUN`; S.heat = Math.max(S.heat || 0, (HZ.hull - 900) / 700); }
+  if (HZ.hull > 1900){ shipDie('burn', `${Math.round(HZ.hull).toLocaleString('en')} K on the hull, ${fmtD(rs - SUN_R)} above the Sun · titanium melts at 1,941 K`); return; }
+  const b = SP.BODIES[BODY.id];
+  if (b && b.gas){ const zone = 0.012 * R; HZ.cloud = Math.max(0, Math.min(1, 1 - alt / zone));
+    if (HZ.cloud > 0) HZ.msg = `${b.name.toUpperCase()} CLOUDS · ${fmtD(alt)} ABOVE THE CLOUD TOPS · CLIMB`;
+    if (alt < 0){ shipDie('storm', GAS_WHY[BODY.id]); return; } }
+}
+// ---------------------------------------------------------------- losing the ship
+// The real ship comes apart: its own parts (hull panels, wings, fins, engines, gear doors…) become debris with their
+// own momentum and spin, under the world's gravity, bouncing and sliding on the real ground. Fire, smoke and dust are
+// soft sprites from one small pool. Kinds:
+//   impact   hits the ground: everything at once, a fireball, a dust ring and a smoke column
+//   breakup  in the air (overheating on entry, a hit): pieces tear off one by one while the rest tumbles, burning,
+//            then the wreck comes down
+//   storm    inside a gas giant: the wind strips the ship piece by piece into the dark clouds, with lightning
+//   burn     too close to the Sun: the hull glows red, orange, white, sags and melts, then flashes into vapour
+const DIE = { on: false, t: 0, kind: '', why: '', parts: [], cam: null, core: null, end: 6, coreDown: false, flash: 0 };
+const FX = { n: 110, sp: [], i: 0 };
+{ const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(0.7, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(c);
+  for (let i = 0; i < FX.n; i++){ const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }), o = new THREE.Sprite(m);
+    o.visible = false; o.renderOrder = 6; scene.add(o); FX.sp.push({ o, p: [0, 0, 0], v: [0, 0, 0], life: 0, age: 0, s0: 1, s1: 1, kind: '' }); } }
+// (no air on the Moon and no oxygen on Mars: the propellant gives one short flash, then it is sparks, dust and smoke
+// from burning insulation only where there is air to carry it)
+function fxSpawn(p, v, kind, s0, s1, life){
+  if (kind === 'fire'){ s0 *= 0.5; s1 *= 0.45; life *= 0.5; }
+  if (kind === 'smoke' && BODY.id === 'moon') kind = 'dust';
+  const f = FX.sp[FX.i = (FX.i + 1) % FX.n]; Object.assign(f, { p: p.slice(), v: v.slice(), kind, s0, s1, life, age: 0 });
+  const m = f.o.material; m.blending = kind === 'smoke' || kind === 'dust' ? THREE.NormalBlending : THREE.AdditiveBlending; m.toneMapped = kind === 'smoke' || kind === 'dust';
+  m.needsUpdate = true; f.o.visible = true;
+}
+const _fc = new THREE.Color();
+function fxUpdate(dt){
+  const dc = BODY.id === 'moon' ? [0.34, 0.33, 0.31] : [0.5, 0.34, 0.22];
+  for (const f of FX.sp){ if (!f.o.visible) continue; f.age += dt; const a = f.age / f.life; if (a >= 1){ f.o.visible = false; continue; }
+    const drag = f.kind === 'smoke' || f.kind === 'dust' ? 1.2 : 2.5; f.v = v3.mul(f.v, Math.exp(-drag * dt));
+    if (f.kind === 'smoke') f.v = v3.add(f.v, v3.mul(v3.norm(f.p), dt * (BODY.id === 'mars' ? 2.5 : 0)));   // hot smoke rises (no air on the Moon)
+    f.p = v3.add(f.p, v3.mul(f.v, dt));
+    f.o.position.set(f.p[0] - camPos[0], f.p[1] - camPos[1], f.p[2] - camPos[2]); f.o.scale.setScalar(f.s0 + (f.s1 - f.s0) * Math.sqrt(a));
+    const m = f.o.material;
+    if (f.kind === 'fire'){ _fc.setRGB(1, 0.55 - 0.35 * a, 0.2 - 0.18 * a).multiplyScalar(1.3 * (1 - a) * (1 - a)); m.color.copy(_fc); m.opacity = 1; }
+    else if (f.kind === 'flash'){ m.color.setRGB(1, 0.93, 0.82).multiplyScalar(2.4 * (1 - a) * (1 - a)); m.opacity = 1; }
+    else if (f.kind === 'spark'){ m.color.setRGB(1, 0.7, 0.35).multiplyScalar(4 * (1 - a)); m.opacity = 1; }
+    else if (f.kind === 'dust'){ m.color.setRGB(...dc); m.opacity = 0.55 * (1 - a) * Math.min(1, a * 8); }
+    else { m.color.setRGB(0.09, 0.085, 0.08); m.opacity = 0.7 * (1 - a) * Math.min(1, a * 6); }
+  }
+}
+const SKIP_PARTS = new Set(['plume', 'plumeCore', 'heat', 'cockpit', 'pilot', 'legs']);
+function shipDie(kind, why){
+  if (DIE.on || A.on) return;
+  apOff(); if (CR.on){ CR.on = false; WS.spd = 0; spFx(0); }
+  S.crashed = performance.now(); S.roll = false; S.landed = false;
+  Object.assign(DIE, { on: true, t: 0, kind, why, parts: [], coreDown: kind === 'impact', flash: 0, end: { impact: 6, breakup: 9, storm: 8, burn: 6.5 }[kind] });
+  DIE.core = { p: S.pos.slice(), v: kind === 'impact' ? [0, 0, 0] : S.vel.slice(), q: S.q.clone(), w: new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 4) };
+  DIE.cam = camPos.slice(); DIE.camV = v3.mul(S.vel, kind === 'impact' ? 0 : 0.85);
+  const up = v3.norm(S.pos), mats = new Map();
+  const pieces = ship.children.filter(c => c.visible && !c.isSprite && !c.isLight && (c.isMesh || (c.isGroup && c.children.length)) && !SKIP_PARTS.has(c.name));
+  pieces.sort(() => Math.random() - 0.5);
+  pieces.forEach((c, i) => {
+    const o = c.clone(true); o.renderOrder = 4;
+    if (kind === 'burn') o.traverse(m => { if (m.isMesh && m.material && m.material.emissive){ if (!mats.has(m.material)) mats.set(m.material, m.material.clone()); m.material = mats.get(m.material); } });
+    const lp = c.position.clone().applyQuaternion(S.q), out = v3.norm([lp.x || 0.01, lp.y || 0.01, lp.z || 0.01]);
+    const part = { o, p: v3.add(S.pos, [lp.x, lp.y, lp.z]), lp: c.position.clone(), lq: c.quaternion.clone(), q: S.q.clone().multiply(c.quaternion), v: null,
+      w: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8), det: 0, free: false, rest: false, s: c.scale.clone() };
+    if (kind === 'impact'){ part.free = true; part.v = v3.add(v3.add(v3.mul(S.vel, 0.15), v3.mul(up, 5 + Math.random() * 16)), v3.mul(out, 6 + Math.random() * 14)); }
+    else if (kind === 'burn') part.det = 1e9;
+    else part.det = (kind === 'storm' ? 0.35 : 0.5) + i * (kind === 'storm' ? 0.09 : 0.07) + Math.random() * 0.4;
+    scene.add(o); DIE.parts.push(part);
+  });
+  DIE.mats = [...mats.values()];
+  ship.visible = false;
+  if (kind === 'impact'){
+    for (let k = 0; k < 3; k++) fxSpawn(S.pos, [0, 0, 0], 'flash', 8, 60 + k * 30, 0.35 + k * 0.1);
+    for (let k = 0; k < 26; k++){ const r = v3.norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5]); fxSpawn(S.pos, v3.add(v3.mul(r, 8 + Math.random() * 16), v3.mul(up, 6)), 'fire', 4, 16 + Math.random() * 14, 0.8 + Math.random() * 0.8); }
+    for (let k = 0; k < 22; k++){ const a = k / 22 * Math.PI * 2, e = v3.norm(vcross(up, [0.3, 1, 0.2])), n = vcross(up, e), r = v3.add(v3.mul(e, Math.cos(a)), v3.mul(n, Math.sin(a)));
+      fxSpawn(v3.add(S.pos, v3.mul(up, -1)), v3.add(v3.mul(r, 22 + Math.random() * 10), v3.mul(up, 2)), 'dust', 6, 40 + Math.random() * 20, 3 + Math.random() * 2); }
+    for (let k = 0; k < 16; k++) fxSpawn(v3.add(S.pos, v3.mul(up, 2 + k)), v3.mul(up, 3 + Math.random() * 4), 'smoke', 8, 34, 4 + Math.random() * 3);
+    DIE.flash = 0.7;
+  }
+  $('lost').innerHTML = ''; $('lost').classList.remove('on');
+}
+const _vu = new THREE.Vector3();
+const DIE_TXT = { impact: 'IMPACT', breakup: 'STRUCTURAL FAILURE', storm: 'TORN APART BY THE STORM', burn: 'BURNED UP' };
+function dieUpdate(dt){
+  if (!DIE.on) return;
+  const D = DIE; D.t += dt; const g = (p) => { const r = v3.len(p); return v3.mul(p, -MU / (r * r * r)); };
+  const ground = (P, rad) => { if (BODY.id !== TERR) return; const d = v3.norm(P.p), h = groundAt(d); if (h === null) return;
+    const b = v3.len(P.p) - (R + h) - rad; if (b < 0){ P.p = v3.add(P.p, v3.mul(d, -b)); const vn = v3.dot(P.v, d);
+      if (vn < 0){ P.v = v3.sub(P.v, v3.mul(d, vn * 1.35)); const ht = v3.sub(P.v, v3.mul(d, v3.dot(P.v, d))); P.v = v3.sub(P.v, v3.mul(ht, 0.35)); P.w.multiplyScalar(0.6);
+        if (-vn > 6) fxSpawn(P.p, v3.mul(d, 2), 'dust', 3, 12, 1.5); if (v3.len(P.v) < 1.2){ P.v = [0, 0, 0]; P.rest = true; } } } };
+  // the core: what is still in one piece
+  const C = D.core;
+  if (!D.coreDown){
+    if (D.kind === 'storm'){ C.v = v3.add(C.v, v3.mul(v3.norm(C.p), -dt * 25)); C.v = v3.mul(C.v, Math.exp(-dt * 0.8)); C.w.multiplyScalar(1 + dt * 0.4); }
+    else if (D.kind !== 'burn'){ C.v = v3.add(C.v, v3.mul(g(C.p), dt)); C.v = v3.mul(C.v, Math.exp(-dt * rho(v3.len(C.p) - R) * 30)); C.w.multiplyScalar(1 + dt * 0.25); }
+    else C.v = v3.mul(C.v, Math.exp(-dt * 1.5));
+    C.p = v3.add(C.p, v3.mul(C.v, dt)); C.q.multiply(_qc.setFromEuler(_eu.set(C.w.x * dt, C.w.y * dt, C.w.z * dt))).normalize();
+    if (D.kind === 'breakup' && Math.random() < dt * 10) fxSpawn(C.p, v3.mul(C.v, 0.8), D.t < 1.5 && Math.random() < 0.5 ? 'fire' : Math.random() < 0.5 ? 'spark' : 'smoke', 2, 9, 1 + Math.random());
+    if (BODY.id === TERR){ const d = v3.norm(C.p), h = groundAt(d); if (h !== null && v3.len(C.p) - (R + h) < 1.5){        // the wreck hits the ground
+      D.coreDown = true; for (const P of D.parts) if (!P.free){ P.free = true; P.v = v3.add(v3.mul(C.v, 0.2), v3.add(v3.mul(d, 6 + Math.random() * 14), v3.mul(v3.norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5]), 10))); }
+      for (let k = 0; k < 18; k++) fxSpawn(C.p, v3.mul(v3.norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5]), 12), 'fire', 4, 20, 1 + Math.random());
+      fxSpawn(C.p, [0, 0, 0], 'flash', 10, 70, 0.4); for (let k = 0; k < 10; k++) fxSpawn(v3.add(C.p, v3.mul(d, k * 2)), v3.mul(d, 4), 'smoke', 8, 30, 4); D.flash = 0.5; D.end = Math.max(D.end, D.t + 4); } }
+  }
+  for (const P of D.parts){
+    if (!P.free){
+      if (D.t >= P.det){ P.free = true; const out = v3.norm(v3.sub(v3.add(C.p, v3.rot(C.q, P.lp)), C.p));
+        P.v = v3.add(C.v, v3.add(v3.mul(out, 4 + Math.random() * 8), D.kind === 'storm' ? v3.mul(v3.norm(C.p), 20 + Math.random() * 30) : [0, 0, 0]));
+        fxSpawn(v3.add(C.p, v3.rot(C.q, P.lp)), C.v, 'spark', 1, 4, 0.5); if (D.kind === 'breakup') fxSpawn(v3.add(C.p, v3.rot(C.q, P.lp)), C.v, 'fire', 2, 8, 0.8); }
+      else { P.p = v3.add(C.p, v3.rot(C.q, P.lp)); P.q.copy(C.q).multiply(P.lq); }
+    }
+    if (P.free && !P.rest){
+      if (D.kind === 'storm') P.v = v3.mul(v3.add(P.v, v3.mul([Math.sin(D.t * 3 + P.lp.x), Math.cos(D.t * 2.3 + P.lp.z), Math.sin(D.t * 1.7)], dt * 40)), Math.exp(-dt * 0.5));
+      else P.v = v3.add(P.v, v3.mul(g(P.p), dt));
+      P.p = v3.add(P.p, v3.mul(P.v, dt)); P.q.multiply(_qc.setFromEuler(_eu.set(P.w.x * dt, P.w.y * dt, P.w.z * dt))).normalize(); ground(P, 0.5);
+    }
+    if (D.kind === 'burn'){                                                  // glow, sag and melt
+      const k = Math.min(1, D.t / 3.2); for (const m of DIE.mats){ m.emissive.setRGB(1, 0.25 + 0.6 * k * k, 0.05 + 0.7 * k * k * k); m.emissiveIntensity = 0.4 + 7 * k * k; }
+      P.o.scale.set(P.s.x * (1 + 0.15 * k), P.s.y * (1 - 0.55 * k * k), P.s.z * (1 + 0.08 * k));
+      if (D.t > 3.4 && P.o.visible){ P.o.visible = false; for (let j = 0; j < 2; j++) fxSpawn(P.p, v3.mul(v3.norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5]), 20), 'spark', 2, 6, 1.4); }
+    }
+    P.o.position.set(P.p[0] - camPos[0], P.p[1] - camPos[1], P.p[2] - camPos[2]); P.o.quaternion.copy(P.q);
+  }
+  if (D.kind === 'burn' && D.t > 3.4 && !D.vapour){ D.vapour = true; fxSpawn(C.p, [0, 0, 0], 'flash', 10, 120, 0.8); D.flash = 1; }
+  if (D.kind === 'storm' && Math.random() < dt * 1.6) D.flash = Math.max(D.flash, 0.35 + Math.random() * 0.4);   // lightning
+  D.flash = Math.max(0, D.flash - dt * 2.2);
+  $('dieFlash').style.opacity = D.flash.toFixed(3);
+  if (D.t > 1.2 && !$('lost').classList.contains('on')){ $('lost').innerHTML = `<b>SHIP LOST</b><span>${DIE_TXT[D.kind]}</span><small>${D.why}</small>`; $('lost').classList.add('on'); }
+  if (D.t > D.end) dieEnd();
+}
+// the camera stays where it was and drifts on, watching the wreck
+function dieCam(dt){
+  const D = DIE; D.camV = v3.mul(D.camV, Math.exp(-dt * 0.7)); D.cam = v3.add(D.cam, v3.mul(D.camV, dt));
+  let c = [0, 0, 0], n = 0; for (const P of D.parts) if (P.o.visible){ c = v3.add(c, P.p); n++; } c = n ? v3.mul(c, 1 / n) : D.core.p;
+  const far = v3.len(v3.sub(c, D.cam)); if (far > 260) D.cam = v3.add(c, v3.mul(v3.norm(v3.sub(D.cam, c)), 260));
+  if (BODY.id === TERR){ const d = v3.norm(D.cam), h = groundAt(d); if (h !== null && v3.len(D.cam) < R + h + 4) D.cam = v3.mul(d, R + h + 4); }
+  setCam(D.cam); lookQ(camera.quaternion, v3.sub(c, D.cam), _vu.set(...v3.norm(D.cam)));
+}
+function dieEnd(){
+  const D = DIE; for (const P of D.parts){ scene.remove(P.o); } for (const m of D.mats || []) m.dispose(); D.parts = []; D.on = false; D.vapour = false;
+  $('lost').classList.remove('on'); $('dieFlash').style.opacity = 0; ship.visible = true; S.w.set(0, 0, 0); S.vel = [0, 0, 0]; S.crashed = 0; S.fuel = 100;
+  if (BODY.id === TERR && D.kind !== 'burn'){ const d = v3.norm(D.core.p), h = groundAt(d) ?? 0; S.pos = v3.mul(d, R + h + 1500); faceDir(v3.add(S.pos, v3.mul(v3.norm([-d[2], 0, d[0]]), 1000))); }
+  else if (SP.ready) spArrive(BODY.id);
+  camQ.copy(S.q); banner('NEW SHIP', D.kind === 'impact' ? 'gear down (G), slow, level: K finds flat ground for you' : 'back in one piece', 2.4);
 }
 
 // ---------------------------------------------------------------- landing assist (K)
@@ -1507,7 +1742,7 @@ function clearMarkers(){ for (const c of AP.cands) if (c.mesh){ scene.remove(c.m
 function apOff(why){ if (AP.mode === 'off') return; clearMarkers(); AP.mode = 'off'; AP.cands = []; AP.c = null; $('lzBox').hidden = true; if (why) banner('LANDING ASSIST OFF', why, 2); }
 function apToggle(){
   if (A.on) return;
-  if (BODY.id !== 'mars'){ banner('LANDING ASSIST', 'only on Mars for now: landing here needs real terrain data (phase C)', 2.4); return; }
+  if (BODY.id !== TERR){ banner('LANDING ASSIST', 'only on Mars and the Moon: landing needs real terrain data', 2.4); return; }
   if (AP.mode !== 'off'){ apOff('K to look again'); return; }
   if (S.landed || S.roll){ banner('ALREADY ON THE GROUND', 'W / Space to take off', 1.8); return; }
   if (S.agl > 150000){ banner('TOO HIGH FOR LANDING ASSIST', 'come down below 150 km first (C, or point the nose down)', 2.5); return; }
@@ -1589,7 +1824,7 @@ function apAccel(dt, up, g){
   // attitude: nose along the flight path, a little nose-up (more in the flare), banked into turns
   const sp = v3.len(vel), fw = sp > 15 ? v3.mul(vel, 1 / sp) : F.H;
   const aLat = v3.dot(a, v3.norm(vcross(up, fw)));
-  const bank = Math.max(-0.6, Math.min(0.6, Math.atan2(aLat, 3.71 + 6)));
+  const bank = Math.max(-0.6, Math.min(0.6, Math.atan2(aLat, MU / (R * R) + 6)));
   const rt = v3.norm(vcross(fw, up)), alpha = (flare ? 7 : AP.wp === 'final' ? 3 : 1.5) * D2R;
   const nose = v3.norm(v3.add(v3.mul(fw, Math.cos(alpha)), v3.mul(v3.norm(vcross(rt, fw)), Math.sin(alpha))));
   const u0 = v3.norm(vcross(rt, nose)), upB = v3.add(v3.mul(u0, Math.cos(bank)), v3.mul(rt, -Math.sin(bank)));
@@ -1826,7 +2061,7 @@ function cockpitUpdate(dt){
   const inCk = !A.on && viewS > 0.9, hide = !A.on && viewS > 0.85;
   pilot.visible = !hide && !A.on; spineM.visible = bowM.visible = !hide;   // a bubble canopy: no bars across the view from inside
   document.body.classList.toggle('cockpit', inCk);
-  const fov = (A.on ? 62 : 62 + 10 * viewS) + (SP.fovAdd || 0); if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
+  const fov = (A.on ? 62 : 62 + 10 * viewS) + (SP.fovAdd || 0) + (A.on ? 0 : CAM.fov); if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
   // what the seat pushes you with (acceleration minus gravity), in the ship's frame; the head sways against it
   if (CK.pv && dt > 0){ const up = v3.norm(S.pos), r = v3.len(S.pos), g = MU / (r * r);
     const f = v3.add(v3.mul(v3.sub(S.vel, CK.pv), 1 / dt), v3.mul(up, g));
@@ -2082,7 +2317,7 @@ const allRockMeshes = rockMeshes.flat();
 const _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _rp = new THREE.Vector3(), _rc = new THREE.Color();
 const _rx = new THREE.Vector3(), _ry = new THREE.Vector3(), _rz = new THREE.Vector3(), _rb = new THREE.Matrix4(), _rtx = new THREE.Vector3(), _rtz = new THREE.Vector3();
 function onRocks(m){
-  RK.inflight--; const c = RK.cells.get(m.key); if (!c || m.gen !== RK.gen) return;
+  if (m.gen !== RK.gen) return; RK.inflight--; const c = RK.cells.get(m.key); if (!c) return;
   c.st[m.tier] = 'ready'; c.c = [m.cx, m.cy, m.cz]; c.rocks[m.tier] = m.rocks; RK.dirty = true;
 }
 function rocksUpdate(dt){
@@ -2141,7 +2376,9 @@ function rebuildRocks(){
         const s = sz * 1.15, sink = 0.12 * s * mesh.userData.h;                 // partly buried, like real float rocks
         _rp.set(ox + r[k] - _ry.x * sink, oy + r[k + 1] - _ry.y * sink, oz + r[k + 2] - _ry.z * sink);
         _rs.set(s, s * (0.8 + 0.4 * t), s); _rm.compose(_rp, _rq, _rs); mesh.setMatrixAt(sc[si], _rm);
-        _rc.setRGB(0.36 + 0.22 * t, 0.27 + 0.12 * t, 0.22 + 0.06 * t); mesh.setColorAt(sc[si], _rc);
+        if (TERR === 'moon') _rc.setRGB(0.21 + 0.17 * t, 0.205 + 0.16 * t, 0.195 + 0.15 * t);   // lunar breccia and basalt: grey
+        else _rc.setRGB(0.36 + 0.22 * t, 0.27 + 0.12 * t, 0.22 + 0.06 * t);
+        mesh.setColorAt(sc[si], _rc);
         sc[si]++; continue;
       }
       const mesh = rockMeshes[tier][sh], idx = cnt[tier][sh]; if (idx >= ROCK_CAP[tier]) continue;
@@ -2155,7 +2392,9 @@ function rebuildRocks(){
       _rp.set(ox + r[k] + _ry.x * half, oy + r[k + 1] + _ry.y * half, oz + r[k + 2] + _ry.z * half);
       _rs.set(sz, sz, sz); _rm.compose(_rp, _rq, _rs); mesh.setMatrixAt(idx, _rm);
       // dark basalt to dust-coated, a little variety
-      _rc.setRGB(0.07 + 0.15 * t * t, 0.058 + 0.075 * t * t, 0.05 + 0.035 * t * t); mesh.setColorAt(idx, _rc);
+      if (TERR === 'moon') _rc.setRGB(0.08 + 0.12 * t * t, 0.078 + 0.115 * t * t, 0.074 + 0.105 * t * t);
+      else _rc.setRGB(0.07 + 0.15 * t * t, 0.058 + 0.075 * t * t, 0.05 + 0.035 * t * t);
+      mesh.setColorAt(idx, _rc);
       cnt[tier][sh]++;
     }
   }
@@ -2488,13 +2727,15 @@ function footStep(dt){
 }
 function updateHint(){
   $('hint').innerHTML = A.on
-    ? '<b>Click</b> to look with the mouse · <b>W A S D</b> walk · <b>Shift</b> run · <b>Space</b> jump (3.71 m/s² gravity) · <b>L</b> helmet lamp · <b>F</b> helmet view · <b>T</b>/<b>Y</b> time · <b>E</b> board the ship · wheel: camera'
-    : '<b>M</b> Solar System map · warp · <b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space C</b> up/down · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · <b>E</b> step out (landed) · wheel: camera';
+    ? '<b>Click</b> to look with the mouse · <b>W A S D</b> walk · <b>Shift</b> run · <b>Space</b> jump (${(MU / (R * R)).toFixed(2)} m/s² gravity) · <b>L</b> helmet lamp · <b>F</b> helmet view · <b>T</b>/<b>Y</b> time · <b>E</b> board the ship · wheel: camera'
+    : '<b>M</b> Solar System map · warp · <b>Click</b> to steer with the mouse · <b>W S</b> thrust · <b>Shift</b> boost · <b>Space Ctrl</b> up/down · <b>C</b> look back · <b>H</b> cruise drive · <b>A D</b> strafe · <b>Q E</b> roll · <b>X</b> match velocity · <b>Z</b> brake · <b>G</b> gear · <b>K</b> landing assist · <b>V</b> flight assist · <b>T</b> later (Shift: earlier) · <b>Y</b> now · <b>F</b> cockpit view · <b>E</b> step out (landed) · wheel: camera';
 }
 
 // ---------------------------------------------------------------- HUD
 let bannerT = 0;
 function banner(t, sub, secs){ $('banner').innerHTML = t + (sub ? `<small>${sub}</small>` : ''); $('banner').classList.add('on'); bannerT = secs; }
+v3.rot = (q, l) => { _vr.copy(l).applyQuaternion(q); return [_vr.x, _vr.y, _vr.z]; }; const _vr = new THREE.Vector3();
+const fmtV = v => v >= 2997924.58 ? (v / 299792458).toFixed(v >= 2997924580 ? 1 : 3) + ' × light' : v >= 10000 ? Math.round(v / 1000).toLocaleString('en') + ' km/s' : Math.round(v) + ' m/s';
 const fmtD = m => Math.abs(m) >= 10000 ? (m / 1000).toFixed(m >= 1e6 ? 0 : 1) + ' km' : Math.round(m) + ' m';
 function nearest(d){ let best = null, bd = 1e18;
   for (const [n, la, lo] of PLACES.concat(FEATS)){ const x = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, latLonDir(la, lo))))) * R; if (x < bd){ bd = x; best = n; } }
@@ -2510,20 +2751,20 @@ function signalRow(pos, fwd){
   return [['signal', `<span style="color:${seen ? '#a89a8c' : '#9fd8ff'}">${seen ? n.a.name : 'unknown'} · ${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'} · ${way}</span>`]];
 }
 function hud(){
-  if (SP.ready && (BODY.id !== 'mars' || SP.warp.phase !== 'off')){ spHud(); return; }
+  if (SP.ready && (BODY.id !== TERR || SP.warp.phase !== 'off')){ spHud(); return; }
   if (A.on){
     const d = v3.norm(A.pos), [lat, lon] = dirLatLon(d), [pn, pd] = nearest(d), elev = v3.len(A.pos) - R, sd = sunDir(), mu = v3.dot(d, sd);
     // outside air: cold, warming with the sun's height, about 2.5 °C colder per km up (a rough Mars climate)
-    const tc = -78 + 92 * Math.pow(Math.max(0, mu), 0.7) - 2.5 * elev / 1000;
+    const moon = BODY.id === 'moon', tc = moon ? -173 + 290 * Math.pow(Math.max(0, mu), 0.35) : -78 + 92 * Math.pow(Math.max(0, mu), 0.7) - 2.5 * elev / 1000;   // the Moon: regolith surface, +117 °C at noon, -173 °C at night
     const toShip = v3.sub(S.pos, A.pos), sdist = v3.len(toShip), up = d, Rt = v3.norm(vcross(A.F, up));
     const ang = Math.atan2(v3.dot(toShip, Rt), v3.dot(toShip, A.F)) / D2R;
     $('place').textContent = pd < 15000 ? `At ${pn}` : `${fmtD(pd)} from ${pn}`;
     $('alt').innerHTML = 'On foot <span class="k" style="font-size:14px">' + (A.ground ? (A.spd > 2.4 ? 'running' : A.spd > 0.2 ? 'walking' : 'standing') : 'in the air') + '</span>';
     const rows = [
-      ['oxygen', `${A.o2.toFixed(1)} %`], ['outside', `${Math.round(tc)} °C · ~${(0.6 * Math.exp(-elev / 11100)).toFixed(2)} kPa`],
+      ['oxygen', `${A.o2.toFixed(1)} %`], ['outside', moon ? `${Math.round(tc)} °C ground · vacuum` : `${Math.round(tc)} °C · ~${(0.6 * Math.exp(-elev / 11100)).toFixed(2)} kPa`],
       ['ship', `${sdist < 1000 ? sdist.toFixed(0) + ' m' : fmtD(sdist)} · ${Math.abs(ang) < 15 ? 'ahead' : Math.abs(ang) > 165 ? 'behind' : ang > 0 ? Math.round(ang) + '° right' : Math.round(-ang) + '° left'}`],
       ['speed', A.spd.toFixed(1) + ' m/s'], ['elevation', fmtD(elev)], ['position', `${lat.toFixed(4)}° ${lon.toFixed(4)}°E`],
-      ['local time', localTime(lon) + (timeOffset ? ' *' : '')], ['season', season(MT.Ls)],
+      ['local time', localTime(lon) + (timeOffset ? ' *' : '')], moon ? ['sun', `${(Math.asin(Math.max(-1, Math.min(1, mu))) / D2R).toFixed(1)}° above the horizon`] : ['season', season(MT.Ls)],
       ['gravity', (MU / (v3.len(A.pos) ** 2)).toFixed(2) + ' m/s²'], ['lamp', A.lamp ? 'on' : 'off'], ...signalRow(A.pos, A.F),
       ['detail', `${drawn} chunks · ${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x${SPLIT < SPLIT_MAX ? ' · lod ' + SPLIT.toFixed(1) : ''}`],
     ];
@@ -2534,10 +2775,10 @@ function hud(){
   $('place').textContent = pd < 15000 ? `At ${pn}` : `${fmtD(pd)} from ${pn}`;
   $('alt').innerHTML = (S.agl < 50000 ? fmtD(Math.max(0, S.agl)) + ' <span class="k" style="font-size:14px">above ground</span>' : fmtD(alt) + ' <span class="k" style="font-size:14px">altitude</span>');
   const rows = [
-    ['speed', fmtD(v3.len(S.vel)).replace(' m', ' m/s').replace(' km', ' km/s')],
-    ['vertical', (S.vs >= 0 ? '+' : '') + S.vs.toFixed(S.agl < 2000 ? 1 : 0) + ' m/s'],
+    ['speed', fmtV(v3.len(S.vel))],
+    ['vertical', Math.abs(S.vs) >= 10000 ? (S.vs >= 0 ? '+' : '−') + fmtV(Math.abs(S.vs)) : (S.vs >= 0 ? '+' : '') + S.vs.toFixed(S.agl < 2000 ? 1 : 0) + ' m/s'],
     ['above datum', fmtD(alt)], ['position', `${lat.toFixed(2)}° ${lon.toFixed(2)}°E`],
-    ['local time', localTime(lon) + (timeOffset ? ' *' : '') + ' · Ls ' + MT.Ls.toFixed(0) + '°'],
+    ['local time', localTime(lon) + (timeOffset ? ' *' : '') + (BODY.id === 'mars' ? ' · Ls ' + MT.Ls.toFixed(0) + '°' : '')],
     ...(Math.abs(timeOffset) > 6e5 || timeRate !== 1 ? [['date', fmtDate(Date.now() + timeOffset).slice(0, 10) + (timeRate !== 1 ? ' · ' + RATES.find(r => r[0] === timeRate)[1] : '')]] : []),
     ['gravity', (MU / (v3.len(S.pos) ** 2)).toFixed(2) + ' m/s²'],
     ['mode', S.assist ? 'flight assist' : 'newtonian'], ['gear', S.gear > 0.95 ? 'down' : S.gear < 0.05 ? 'up' : 'moving'],
@@ -2546,6 +2787,7 @@ function hud(){
     ['detail', `${drawn} chunks · ${(1000 / emaMs).toFixed(0)} fps · ${pixScale.toFixed(2)}x${SPLIT < SPLIT_MAX ? ' · lod ' + SPLIT.toFixed(1) : ''}`],
   ];
   if (S.heat > 0.4) rows.unshift(['', '<span class="warn">ENTRY HEATING</span>']);
+  if (HZ.msg) rows.unshift(['', `<span class="warn">${HZ.msg}</span>`]);
   if (AP.mode === 'fly' || S.roll) rows.unshift(['autoland', `<span style="color:#7ff0c8">${S.roll ? 'rollout · ' + v3.len(S.vel).toFixed(0) + ' m/s' : AP.wp === 'final' ? (S.agl < 16 ? 'flare' : 'final · ' + fmtD(Math.max(0, S_AIM - apRel().s)) + ' to go') : AP.wp === 'base' ? 'turning in' : 'to approach'}</span>`]);
   if (S.fuel <= 0) rows.unshift(['', '<span class="warn">TANKS DRY · land on RCS and assist</span>']);
   if (!S.landed && S.agl < 400 && S.vs < -8 && S.gear < 0.9) rows.unshift(['', '<span class="warn">GEAR UP · G</span>']);
@@ -2655,47 +2897,70 @@ function run(dt){
   } else {
   cockpitLook(dt); readStick(dt);
   if (SP.ready && SP.warp.phase !== 'off') spWarpStep(dt);                // the warp drive flies the ship
+  else if (!S.crashed && CR.on) cruiseStep(dt);
   else if (!S.crashed){ const n = Math.ceil(Math.max(1, v3.len(S.vel) * dt / 200)); for (let i = 0; i < Math.min(n, 8); i++) step(dt / Math.min(n, 8));
-    if (BODY.id !== 'mars' && SP.ready) spDeck(); }
+    if (BODY.id !== TERR && SP.ready) spDeck(); }
   // camera: behind and above the ship, easing toward the ship's attitude; F flies it smoothly into the seat and back
   camQ.slerp(S.q, Math.min(1, dt * 4));
   const vk = viewBlend(dt);
+  // C (held): look back without turning the ship, as in Rocket League; boost and cruise pull the camera back a little
+  // and widen the view, so speed reads on screen without the ship feeling loose
+  CAM.lb += ((keys.KeyC && !S.landed ? 1 : 0) - CAM.lb) * Math.min(1, dt * 12);
+  CAM.bk += (((keys.ShiftLeft || keys.ShiftRight) && keys.KeyW && S.fuel > 0 ? 1 : 0) - CAM.bk) * Math.min(1, dt * 2.5);
+  CAM.ck += ((CR.on ? Math.min(1, Math.log10(1 + CR.v / 2e4)) : 0) - CAM.ck) * Math.min(1, dt * 2);
+  CAM.fov = 7 * CAM.bk + 12 * CAM.ck;
+  const lbA = Math.PI * easeS(CAM.lb), lbS = Math.sin(lbA);
   let cpC = null;
   if (vk < 1){
-    const off = new THREE.Vector3(0, camDist * 0.28, camDist).applyQuaternion(camQ);
+    const cdist = camDist * (1 + 0.22 * CAM.bk + 0.3 * CAM.ck);
+    const off = new THREE.Vector3(0, cdist * (0.28 - 0.06 * lbS), cdist).applyAxisAngle(_yAx, lbA).applyQuaternion(camQ);
     let cp = v3.add(S.pos, [off.x, off.y, off.z]);
     const cd = v3.norm(cp), cg = groundAt(cd); if (cg !== null){ const minR = R + cg + 2.5; if (v3.len(cp) < minR) cp = v3.mul(cd, minR); }   // above the ground
-    const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ), look = v3.add(S.pos, [fw.x * 12, fw.y * 12, fw.z * 12]);
+    const fw = new THREE.Vector3(0, 0, -1).applyAxisAngle(_yAx, lbA).applyQuaternion(camQ), look = v3.add(S.pos, [fw.x * 12, fw.y * 12, fw.z * 12]);
     lookQ(_qa, v3.sub(look, cp), new THREE.Vector3(0, 1, 0).applyQuaternion(camQ)); cpC = cp;
   }
   if (vk > 0){                                                       // in the seat, under the canopy
     const eye = CK.eye.clone().add(CK.head).applyQuaternion(S.q);          // the head sways with the g-load
     const cpK = [S.pos[0] + eye.x, S.pos[1] + eye.y, S.pos[2] + eye.z];
-    _qb.copy(S.q).multiply(CK.look);                                       // right mouse: look around
+    _qb.copy(S.q).multiply(CK.look); if (lbA > 0.001) _qb.multiply(_qc.setFromAxisAngle(_yAx, lbA * 0.92));   // right mouse: look around; C: over the shoulder
     if (cpC){ setCam(v3.add(cpC, v3.mul(v3.sub(cpK, cpC), vk))); camera.quaternion.slerpQuaternions(_qa, _qb, vk); }
     else { setCam(cpK); camera.quaternion.copy(_qb); }
   } else { setCam(cpC); camera.quaternion.copy(_qa); }
+  hazards(dt);
+  if (DIE.on){ dieUpdate(dt); dieCam(dt); } fxUpdate(dt);
+  { const c = HZ.cloud, col = SP.BODIES[BODY.id] && SP.BODIES[BODY.id].col || 0, el = $('cloudFog');
+    if (c > 0 || el.style.opacity !== '0'){ el.style.opacity = (Math.min(0.92, c * c * 0.95)).toFixed(3); el.style.background = `radial-gradient(ellipse at 50% 40%, #${new THREE.Color(col).multiplyScalar(0.55).getHexString()} 0%, #${new THREE.Color(col).multiplyScalar(0.2).getHexString()} 100%)`; }
+    if (c > 0.2){ const t = performance.now() / 1000, b = (c - 0.2) * 0.012; camera.rotateX((Math.sin(t * 31) + Math.sin(t * 17.3)) * b); camera.rotateZ(Math.sin(t * 23.1) * b);
+      if (BODY.id === 'jupiter' || BODY.id === 'saturn'){ if (Math.random() < dt * 0.7 * c) DIE.flash = Math.max(DIE.flash, 0.25 * c); DIE.flash = Math.max(0, DIE.flash - dt * 2.5); $('dieFlash').style.opacity = DIE.flash.toFixed(3); } } }
   // landing light: comes on with the gear when it is dark (dusk, night), low over the ground, fading in
   { const dark = 1 - Math.min(1, Math.max(0, (v3.dot(v3.norm(S.pos), sunDir()) + 0.05) / 0.25));
-    const want = BODY.id === 'mars' && S.gear > 0.5 && !S.crashed && S.agl < 3000 && dark > 0.3 ? 1 : 0;
+    const want = BODY.id === TERR && S.gear > 0.5 && !S.crashed && S.agl < 3000 && dark > 0.3 ? 1 : 0;
     KL.lvl += (want - KL.lvl) * Math.min(1, dt * 4);
     _lp.set(0, -0.5, -9.7).applyQuaternion(S.q).add(_ld.set(S.pos[0] - camPos[0], S.pos[1] - camPos[1], S.pos[2] - camPos[2]));
     _ld.set(0, -0.42, -1).normalize().applyQuaternion(S.q);
     const U = terrMat.uniforms; U.uLampPos.value.copy(_lp); U.uLampDir.value.copy(_ld); U.uLampOn.value = KL.lvl; U.uLampK.value = 4500;
     KL.spot.intensity = 1400 * KL.lvl; KL.land.visible = KL.lvl > 0.01; KL.land.material.opacity = KL.lvl; }
   // buffeting: the air shakes the ship (and you) during entry, and the ground effect does near touchdown
-  { const b = Math.min(1, Math.max(0, S.heat - 0.1)) * 0.009 + (S.agl < 30 && !S.landed ? S.thrust * 0.0025 : 0);
+  { const b = Math.min(1, Math.max(0, S.heat - 0.1)) * 0.009 + (S.agl < 30 && !S.landed ? S.thrust * 0.0025 : 0) + CAM.bk * S.thrust * 0.0009;
     if (b > 0){ const t = performance.now() / 1000; camera.rotateX((Math.sin(t * 37) + Math.sin(t * 23.3)) * b); camera.rotateY((Math.sin(t * 29.1) + Math.sin(t * 41.7)) * b * 0.7); } }
   }
   S.gear += Math.max(-dt * 0.8, Math.min(dt * 0.8, (S.gearDown ? 1 : 0) - S.gear));
   // ship in camera-relative space
-  ship.position.set(S.pos[0] - camPos[0], S.pos[1] - camPos[1], S.pos[2] - camPos[2]); ship.quaternion.copy(S.q); ship.visible = !S.crashed;
+  ship.position.set(S.pos[0] - camPos[0], S.pos[1] - camPos[1], S.pos[2] - camPos[2]); ship.visible = !S.crashed;
+  { const air = !S.landed && !S.roll && !A.on, strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    const tb = air ? Math.max(-0.55, Math.min(0.55, S.w.y * 0.5 - strafe * 0.16)) : 0, tp = air ? Math.max(-0.12, Math.min(0.12, -S.w.x * 0.05)) : 0;
+    CAM.bank += (tb - CAM.bank) * Math.min(1, dt * 4); CAM.nod += (tp - CAM.nod) * Math.min(1, dt * 4);
+    ship.quaternion.copy(S.q).multiply(_qc.setFromEuler(_eu.set(CAM.nod, 0, CAM.bank))); }
   legs.scale.y = Math.max(0.02, S.gear); legs.position.y = (1 - S.gear) * 1.6; legs.visible = S.gear > 0.03;
   const th = S.thrust, flick = 0.9 + Math.random() * 0.2;
   plume.scale.set(1, Math.max(0.01, (2 + th * 9) * flick), 1); plume.position.z = 9.36 + (1 + th * 4.5) * flick; plume.visible = th > 0.02;
   plumeCore.scale.set(1, Math.max(0.01, (1 + th * 4) * flick), 1); plumeCore.position.z = 9.36 + (0.5 + th * 2) * flick; plumeCore.visible = th > 0.02;
   animateRig(rig, th, S.w.y, A.on, dt, S.gear, S.landed || S.roll ? 0.08 : 0);
-  strobe.visible = KL.strobe.visible = (performance.now() % 1300) < 90;   // anti-collision strobe on the tall fin
+  { // anti-collision strobe on the left fin: a short, smooth double blink (not a hard on/off frame flash, which bloomed
+    // differently every time depending on the frame timing), and no brighter at night than by day
+    const t = performance.now() % 1500, pulse = x => x < 0 ? 0 : x < 30 ? x / 30 : Math.exp(-(x - 30) / 70), k = Math.max(pulse(t), 0.6 * pulse(t - 260));
+    strobe.visible = KL.strobe.visible = k > 0.02;
+    mStrobe.color.setScalar(0.25 + 0.75 * k); KL.strobe.material.opacity = 0.55 * k / Math.max(1, renderer.toneMappingExposure); }
   // entry: glow and plasma grow with heating; the trail points back along the velocity
   { const hgl = Math.min(1, Math.max(0, (S.heat - 0.12) / 0.9)) * (S.crashed ? 0 : 1), sp = v3.len(S.vel);
     heatMat.uniforms.uHeat.value = hgl * (0.85 + 0.15 * Math.random()); heatShell.visible = hgl > 0.01;
@@ -2712,20 +2977,26 @@ function run(dt){
   { const m = x => ((x % GROUND_P) + GROUND_P) % GROUND_P; terrMat.uniforms.uTO.value.set(m(camPos[0]), m(camPos[1]), m(camPos[2])); }   // ground scans stay put as you move
   cwUpdate();
   const up = v3.norm(S.pos), mu = v3.dot(up, sd), alt = v3.len(S.pos) - R;
-  const odm = Math.exp(-Math.max(0, alt) / 11100) * 11100 * 3.25e-5 / Math.max(mu + 0.1, 0.025), lit = mu > -0.12 ? Math.min(1, (mu + 0.12) / 0.1) : 0;
-  if (BODY.id !== 'mars'){ spFrame(dt, sd, up); return; }                  // another world, or in warp: its own frame
+  const AIRK = TB[TERR] ? TB[TERR].air : 1;
+  const odm = AIRK * Math.exp(-Math.max(0, alt) / 11100) * 11100 * 3.25e-5 / Math.max(mu + 0.1, 0.025), lit = mu > -0.12 ? Math.min(1, (mu + 0.12) / 0.1) : 0;
+  if (BODY.id !== TERR){ spFrame(dt, sd, up); return; }                    // a world without terrain, or in warp: its own frame
   placeShadows(sd, lit);
+  // sunlight: Mars keeps its tuned 22; the Moon, at Earth's distance, gets (1.524 / r)^2 = ~2.3x more
+  const SUNI = atmoU.uSunI.value = BODY.id === 'mars' || !SP.ready ? 22 : 22 * (1.524 / Math.hypot(...SP.obs)) ** 2;
+  if (BODY.id === 'moon' && SP.ready){ // earthshine: Earth's direction in the sky, brighter the fuller it is (it is "new" when the sun is behind it)
+    const e = SP.H.earth.map((v, i) => v - SP.obs[i]), el = Math.hypot(...e), ed = toScene(eclToEq(e.map(v => v / el))), k = (1 - v3.dot(ed, sd)) / 2;
+    terrMat.uniforms.uEarthL.value.set(...ed).multiplyScalar(0.0035 * k * SUNI / 22); }
   // same energy as the ground shader (uSunI*0.11 per unit albedo; three's Lambert divides by pi, so x pi here)
-  sunLight.intensity = 22 * 0.11 * Math.PI * Math.exp(-odm) * lit; sunLight.color.setRGB(1, Math.exp(-odm * 0.25), Math.exp(-odm * 0.6));
-  const air = Math.exp(-Math.max(0, alt) / 11100);
+  sunLight.intensity = SUNI * 0.11 * Math.PI * Math.exp(-odm) * lit; sunLight.color.setRGB(1, Math.exp(-odm * 0.25), Math.exp(-odm * 0.6));
+  const air = AIRK * Math.exp(-Math.max(0, alt) / 11100);
   // dusty-sky fill, matched to the ground shader's sky term
   { const day = Math.min(1, Math.max(0, (mu + 0.25) / 0.5)), sky = air * day * day * (3 - 2 * day);
-    hemi.intensity = 0.05 + 0.18 * sky; setEnvUp(up, 0.02 + 0.98 * sky); DP.light = sunLight.intensity / Math.PI * 0.5 + 0.4 * sky + 0.02;
+    hemi.intensity = (AIRK ? 0.05 : 0.015) + 0.18 * sky; setEnvUp(up, 0.02 + 0.98 * sky); DP.light = sunLight.intensity / Math.PI * 0.5 + 0.4 * sky + 0.02;
     // eye adaptation: open up slowly in the dark, close down faster in daylight (seen from the camera's place)
-    const cu = v3.norm(camPos), cday = Math.min(1, Math.max(0, (v3.dot(cu, sd) + 0.15) / 0.35)), target = 1.12 * (1 + 1.5 * (1 - cday) * (1 - cday));   // a Martian day is bright to an adapted eye: no gloom
+    const cu = v3.norm(camPos), cday = Math.min(1, Math.max(0, (v3.dot(cu, sd) + 0.15) / 0.35)), target = 1.12 * (1 + (AIRK ? 1.5 : 3.5) * (1 - cday) * (1 - cday));   // a Martian day is bright to an adapted eye: no gloom; lunar night opens up for earthshine
     const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = ex + (target - ex) * Math.min(1, dt * (target > ex ? 0.35 : 1.5)); }
   { const cu = v3.norm(camPos), cmu = v3.dot(cu, sd), calt = v3.len(camPos) - R;
-    const daylit = Math.min(1, Math.max(0, (cmu + 0.12) / 0.2)), inAir = Math.min(1, Math.max(0, 1 - calt / 150000));
+    const daylit = Math.min(1, Math.max(0, (cmu + 0.12) / 0.2)), inAir = AIRK ? Math.min(1, Math.max(0, 1 - calt / 150000)) : 0.55;   // the Moon: the glare of sunlit ground still hides most stars
     starMat.opacity = 1 - daylit * (0.35 + 0.63 * inAir); SKY.fade = 1 - daylit * (0.2 + 0.62 * inAir); }
   hemi.position.set(up[0], up[1], up[2]);
   // terrain
@@ -2734,7 +3005,8 @@ function run(dt){
   for (const n of roots) visit(n, camR);
   pump();
   terrMat.uniforms.uSplitK.value += (Math.max(0.4, SPLIT - 0.7) - terrMat.uniforms.uSplitK.value) * Math.min(1, dt * 2);
-  drawPrints(); rocksUpdate(dt); artifactsUpdate(dt); dustUpdate(dt); moonsUpdate(); netUpdate(dt);
+  drawPrints(); rocksUpdate(dt); dustUpdate(dt); netUpdate(dt);
+  if (BODY.id === 'mars'){ artifactsUpdate(dt); moonsUpdate(); } else { AF.nearest = null; for (const m of MOONS) m.mesh.visible = false; }   // Mars only
   skyLabels(SKY.fade ?? 1); apMarkers();
   if (SP.ready) spGlobes(dt);
   renderer.render(scene, camera); bloom();
@@ -2776,7 +3048,7 @@ function myState(){
   return { t: 's', id: NET.me, n: NET.name || 'Explorer', m: A.on ? 1 : 0, sp: [S.pos[0], S.pos[1], S.pos[2]], sv: [S.vel[0], S.vel[1], S.vel[2]],
     q: [S.q.x, S.q.y, S.q.z, S.q.w], g: S.gear, th: S.thrust, w: Math.round(S.w.y * 1000) / 1000, cr: S.crashed ? 1 : 0,
     ap: A.on ? [A.pos[0], A.pos[1], A.pos[2]] : null, av: A.on ? [A.hv[0], A.hv[1], A.hv[2]] : null, f: A.on ? [A.face[0], A.face[1], A.face[2]] : null,
-    s: A.spd, gr: A.ground ? 1 : 0, l: A.lamp ? 1 : 0 };
+    s: A.spd, gr: A.ground ? 1 : 0, l: A.lamp ? 1 : 0, b: BODY.id };
 }
 function onMsg(msg, from){
   if (!msg || msg.id === NET.me) return;
@@ -2844,7 +3116,8 @@ function netUpdate(dt){
     const tp = v3.add(s.sp, v3.mul(s.sv, age));
     if (!o.p || v3.len(v3.sub(tp, o.p)) > 2000) o.p = tp; else o.p = v3.add(o.p, v3.mul(v3.sub(tp, o.p), k));
     o.sh.position.set(o.p[0] - camPos[0], o.p[1] - camPos[1], o.p[2] - camPos[2]);
-    _nq.set(s.q[0], s.q[1], s.q[2], s.q[3]); o.sh.quaternion.slerp(_nq, k); o.sh.visible = !s.cr;
+    const here = (s.b || 'mars') === BODY.id;                                 // only players on the same world are drawn
+    _nq.set(s.q[0], s.q[1], s.q[2], s.q[3]); o.sh.quaternion.slerp(_nq, k); o.sh.visible = !s.cr && here;
     o.legs.scale.y = Math.max(0.02, s.g); o.legs.position.y = (1 - s.g) * 1.6; o.legs.visible = s.g > 0.03;
     const fl = 0.9 + Math.random() * 0.2; o.plume.visible = o.plumeCore.visible = s.th > 0.02;
     o.plume.scale.set(1, Math.max(0.01, (2 + s.th * 9) * fl), 1); o.plume.position.z = 9.36 + (1 + s.th * 4.5) * fl;
@@ -2852,7 +3125,7 @@ function netUpdate(dt){
     animateRig(o.rig, s.th, s.w || 0, s.m, dt, s.g, s.m ? 0.08 : 0); o.glow.color.setRGB(0.35 + s.th * 0.65, 0.55 + s.th * 0.4, 0.8 + s.th * 0.2);
     // the astronaut, when they are out walking
     let tagAt = v3.add(o.p, v3.mul(v3.norm(o.p), 7));
-    o.as.visible = !!(s.m && s.ap); o.pilot.visible = !s.m;
+    o.as.visible = !!(s.m && s.ap) && here; o.pilot.visible = !s.m;
     if (o.as.visible){
       const ta = v3.add(s.ap, v3.mul(s.av || [0, 0, 0], age));
       if (!o.ap || v3.len(v3.sub(ta, o.ap)) > 50) o.ap = ta; else o.ap = v3.add(o.ap, v3.mul(v3.sub(ta, o.ap), k));
@@ -2865,7 +3138,7 @@ function netUpdate(dt){
     } else o.ap = null;
     // name tag with distance, so you can find each other on a whole planet
     _nv.set(tagAt[0] - camPos[0], tagAt[1] - camPos[1], tagAt[2] - camPos[2]); const dist = _nv.length(); _nv.project(camera);
-    const on = _nv.z < 1 && Math.abs(_nv.x) < 1.05 && Math.abs(_nv.y) < 1.05;
+    const on = here && _nv.z < 1 && Math.abs(_nv.x) < 1.05 && Math.abs(_nv.y) < 1.05;
     o.tag.style.display = on ? 'block' : 'none';
     if (on){ o.tag.style.left = ((_nv.x + 1) / 2 * innerWidth) + 'px'; o.tag.style.top = ((1 - _nv.y) / 2 * innerHeight) + 'px'; o.tag.textContent = `${s.n} · ${fmtD(dist)}`; }
   }
@@ -2887,12 +3160,12 @@ const base = new URL(DATA, location.href).href;
 for (let i = 0; i < WN; i++){
   const w = new Worker('terrain.worker.js');
   w.onmessage = e => { const m = e.data;
-    if (m.type === 'ready'){ if (++workersReady === WN){ $('lmsg').textContent = 'Building the planet…'; for (const r of roots) request(r); } }
+    if (m.type === 'ready'){ if (++workersReady === WN){ if ($('lmsg')) $('lmsg').textContent = 'Building the planet…'; for (const r of roots) request(r); } }
     else if (m.type === 'chunk') onChunk(m);
     else if (m.type === 'rocks') onRocks(m);
     else if (m.type === 'error') err('worker: ' + m.msg); };
   w.onerror = e => err('worker error: ' + e.message);
-  w.postMessage({ type: 'init', base }); workers.push(w);
+  w.postMessage({ type: 'init', base, R: TB.mars.R, ripples: true }); workers.push(w);
 }
 let started = false;
 (function waitRoots(){ if (roots.every(r => r.state === 'ready')){ $('load').remove(); started = true; banner('MARS', 'click to steer · W to fly · 1-6 jump to a site', 4); } else setTimeout(waitRoots, 100); })();
@@ -2922,13 +3195,13 @@ Object.assign(SP, {
       note: 'Earth’s Moon, 384,000 km out. Twelve people walked on it between 1969 and 1972.' },
     mars: { name: 'Mars', R: R_MARS, GM: MU_MARS, pole: [317.681, 52.887], W: [176.630, 350.89198226], atmo: [1.0, 0.62, 0.4, 0.45], k: 3.2, col: 0xd56a3c, sz: 0.62,
       note: 'Land, step out and walk: real NASA MOLA terrain at 1:1, six high-resolution sites.' },
-    jupiter: { name: 'Jupiter', R: 71492e3, f: 0.06487, GM: 1.26686534e17, tex: '2k_jupiter.jpg', pole: [268.056595, 64.495303], W: [284.95, 870.536], atmo: [1.0, 0.93, 0.8, 0.45], deck: 8000e3, k: 3.2, col: 0xd8b48a, sz: 1.7,
+    jupiter: { gas: true, name: 'Jupiter', R: 71492e3, f: 0.06487, GM: 1.26686534e17, tex: '2k_jupiter.jpg', pole: [268.056595, 64.495303], W: [284.95, 870.536], atmo: [1.0, 0.93, 0.8, 0.45], deck: 8000e3, k: 3.2, col: 0xd8b48a, sz: 1.7,
       note: 'The largest planet, a gas giant 11 times Earth’s width. Its Great Red Spot is a storm wider than Earth.' },
-    saturn: { name: 'Saturn', R: 60268e3, f: 0.09796, GM: 3.7931187e16, tex: '2k_saturn.jpg', pole: [40.589, 83.537], W: [38.9, 810.7939024], atmo: [1.0, 0.94, 0.78, 0.4], deck: 8000e3, k: 4.6, ring: true, col: 0xe8d29a, sz: 1.45,
+    saturn: { gas: true, name: 'Saturn', R: 60268e3, f: 0.09796, GM: 3.7931187e16, tex: '2k_saturn.jpg', pole: [40.589, 83.537], W: [38.9, 810.7939024], atmo: [1.0, 0.94, 0.78, 0.4], deck: 8000e3, k: 4.6, ring: true, col: 0xe8d29a, sz: 1.45,
       note: 'A gas giant with the brightest rings: water-ice pieces from dust to house size, a few tens of metres thick.' },
-    uranus: { name: 'Uranus', R: 25559e3, f: 0.02293, GM: 5.793939e15, tex: '2k_uranus.jpg', pole: [257.311, -15.175], W: [203.81, -501.1600928], atmo: [0.75, 0.95, 1.0, 0.7], deck: 3000e3, k: 3.6, col: 0x9fe3e8, sz: 1.1,
+    uranus: { gas: true, name: 'Uranus', R: 25559e3, f: 0.02293, GM: 5.793939e15, tex: '2k_uranus.jpg', pole: [257.311, -15.175], W: [203.81, -501.1600928], atmo: [0.75, 0.95, 1.0, 0.7], deck: 3000e3, k: 3.6, col: 0x9fe3e8, sz: 1.1,
       note: 'An ice giant tipped on its side, so each pole gets 42 years of sun and then 42 of night.' },
-    neptune: { name: 'Neptune', R: 24764e3, f: 0.01708, GM: 6.836529e15, tex: '2k_neptune.jpg', pole: [299.36, 43.46], W: [249.978, 541.1397757], atmo: [0.55, 0.7, 1.0, 0.8], deck: 3000e3, k: 3.6, col: 0x6f8cff, sz: 1.1,
+    neptune: { gas: true, name: 'Neptune', R: 24764e3, f: 0.01708, GM: 6.836529e15, tex: '2k_neptune.jpg', pole: [299.36, 43.46], W: [249.978, 541.1397757], atmo: [0.55, 0.7, 1.0, 0.8], deck: 3000e3, k: 3.6, col: 0x6f8cff, sz: 1.1,
       note: 'The outermost planet, about 30 AU out, with the fastest winds measured in the Solar System.' },
   },
   ORDER: ['mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'],
@@ -2955,6 +3228,13 @@ SP.update = dtd => {
 };
 // a world's orientation in the current frame: IAU pole and prime meridian (as for Mars' stars), body axes x lon 0, y north
 const _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion();
+function bodyFrameQ(b, out){                               // ICRF -> the body's own axes (x lon 0, y north, z = -east)
+  const a = b.pole[0] * D2R, dd = b.pole[1] * D2R, p = [Math.cos(dd) * Math.cos(a), Math.cos(dd) * Math.sin(a), Math.sin(dd)];
+  const Q = v3.norm([-p[1], p[0], 0]), PQ = vcross(p, Q), w = ((b.W[0] + b.W[1] * SP.dtd) % 360) * D2R;
+  const X = v3.add(v3.mul(Q, Math.cos(w)), v3.mul(PQ, Math.sin(w))), Yb = vcross(p, X);
+  _bm.set(X[0], X[1], X[2], 0, p[0], p[1], p[2], 0, -Yb[0], -Yb[1], -Yb[2], 0, 0, 0, 0, 1);
+  return out.setFromRotationMatrix(_bm);
+}
 function bodyQuat(b, out){
   const a = b.pole[0] * D2R, dd = b.pole[1] * D2R, p = [Math.cos(dd) * Math.cos(a), Math.cos(dd) * Math.sin(a), Math.sin(dd)];
   const Q = [-Math.sin(a), Math.cos(a), 0], PQ = vcross(p, Q), w = ((b.W[0] + b.W[1] * SP.dtd) % 360) * D2R;
@@ -3037,7 +3317,7 @@ void main(){
 }`, side: THREE.DoubleSide, transparent: true, depthWrite: false });
 function makeGlobe(id){
   const b = SP.BODIES[id], load = f => SP.tl.load('../textures/' + f, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; });
-  const map = id === 'mars' ? colTex : load(b.tex), clouds = b.clouds ? load(b.clouds) : null;
+  const map = id === 'mars' ? SP.tl.load(TB.mars.map2k, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; }) : load(b.tex), clouds = b.clouds ? load(b.clouds) : null;
   const g = { mesh: new THREE.Mesh(SP.geo, globeMat(b, map, clouds)), shell: null, ring: null, spin: 0 };
   g.mesh.frustumCulled = false; g.mesh.renderOrder = 1; SP.group.add(g.mesh);
   if (b.atmo){ g.shell = new THREE.Mesh(SP.geo, shellMat(b)); g.shell.frustumCulled = false; g.shell.renderOrder = 2; SP.group.add(g.shell);
@@ -3052,7 +3332,7 @@ function spGlobes(dt){
   for (const id of SP.ORDER){
     let g = SP.globes[id];
     const hide = () => { if (g){ g.mesh.visible = false; if (g.shell) g.shell.visible = false; } };
-    if (inWarp || (id === 'mars' && BODY.id === 'mars')){ hide(); continue; }
+    if (inWarp || (id === BODY.id && id === TERR)){ hide(); continue; }   // the world under you is its terrain
     const b = SP.BODIES[id], rel = toScene(eclToEq(H[id].map((v, i) => v - H[oid][i]))).map(v => v * AU);
     const off = [rel[0] - camPos[0], rel[1] - camPos[1], rel[2] - camPos[2]], d = Math.hypot(...off);
     if (!(id === BODY.id || (b.R / d > 0.0012 && d < 1.8e9))){ hide(); continue; }
@@ -3102,34 +3382,108 @@ function spStreaks(dt){
 }
 
 // changing worlds: Mars' own layers (terrain, sky, rocks, dust, prints, Phobos and Deimos, friends) sleep while you are away
+// load another world's terrain: drop every chunk, rock and colour tile of the old one, point the workers and the colour
+// window at the new data, and set the shader for its surface and air
+function terrainSwitch(id){
+  const b = TB[id]; TERR = id; DATA = b.data; R = b.R; MU = b.MU;           // (the new roots are sized by R)
+  for (const r of roots) dispose(r); if (newRoots){ for (const r of newRoots) dispose(r); newRoots = null; }
+  queue.length = 0; arrived.length = 0; pending.clear(); inflight = 0;      // late results find no node and are dropped
+  for (let f = 0; f < roots.length; f++) roots[f] = new Node(f, 0, -1, -1, 2, null);
+  RK.gen++; RK.cells.clear(); RK.dirty = true; RK.inflight = 0;
+  const U = terrMat.uniforms; U.uWinOn.value = 0; U.uSiteOn.value = 0; CW.tc = -1; CW.site = null; CW.sites = null; CW.imgs.clear();
+  fetch(DATA + 'c256/sites.json').then(r => r.ok ? r.json() : null).then(j => { if (TERR === id) CW.sites = j; }).catch(() => {});
+  loadTerrMap(b);
+  U.uBody.value = id === 'moon' ? 1 : 0; atmoU.uRP.value = b.R; atmoU.uAir.value = b.air;
+  if (id === 'moon') fetch(DATA + 'sites.json').then(r => r.ok ? r.json() : null).then(j => {   // mean map brightness -> albedo 0.12
+    const m = j && j.colourMeanDN ? j.colourMeanDN / 255 : 0.4, lin = m <= 0.04045 ? m / 12.92 : ((m + 0.055) / 1.055) ** 2.4; U.uAlbK.value = 0.12 / lin; }).catch(() => {});
+  workersReady = 0; const base = new URL(DATA, location.href).href;
+  for (const w of workers) w.postMessage({ type: 'init', base, R: b.R, ripples: b.ripples });
+}
 function setBody(id){
   const was = BODY.id; if (id === was) return;
-  if (was === 'mars'){
+  if (was === TERR && SP.stash === null){
     apOff(); SP.stash = [];
     const keep = new Set([ship, starGroup, SP.group, SP.sunGrp, WS.grp, sunLight.target]);
     for (const o of scene.children) if (!keep.has(o) && !o.isLight){ SP.stash.push([o, o.visible]); o.visible = false; }
     terrMat.visible = false; SP.shadow = sunLight.castShadow; sunLight.castShadow = false;
   }
-  if (id === 'mars' && SP.stash){ for (const [o, v] of SP.stash) o.visible = v; SP.stash = null; terrMat.visible = true; sunLight.castShadow = SP.shadow ?? true; }
+  if (TB[id]){
+    if (TERR !== id) terrainSwitch(id);
+    if (SP.stash){ for (const [o, v] of SP.stash) o.visible = v; SP.stash = null; terrMat.visible = true; sunLight.castShadow = SP.shadow ?? true; }
+  }
   BODY = id === 'transit' ? { id, name: 'Warp' } : Object.assign({ id }, SP.BODIES[id]);
-  R = id === 'mars' ? R_MARS : id === 'transit' ? 1 : BODY.R; MU = id === 'mars' ? MU_MARS : id === 'transit' ? 0 : BODY.GM;
-  if (id === 'mars') orientStars(MT.W); else starGroup.quaternion.copy(SP.qC);
+  R = TB[id] ? TB[id].R : id === 'transit' ? 1 : BODY.R; MU = TB[id] ? TB[id].MU : id === 'transit' ? 0 : BODY.GM;
+  orientFrame();
   SP.update(MT.dt); updatePlanets(MT.dt);
-  SP.sunGrp.visible = id !== 'mars' && id !== 'transit';
-  document.body.classList.toggle('away', id !== 'mars');
-  $('sites').querySelector('.t').textContent = id === 'mars' || id === 'transit' ? 'Fly to (above)' : 'Warp back to Mars, above';
+  SP.sunGrp.visible = !TB[id] && id !== 'transit';                  // on Mars and the Moon the sky shader draws the sun
+  document.body.classList.toggle('away', !TB[id]);
+  document.body.classList.toggle('onMoon', id === 'moon');
+  if (TB[id]){ PLACES = id === 'moon' ? MOON_PLACES : MARS_PLACES; FEATS = id === 'moon' ? MOON_FEATS : MARS_FEATS; buildSites(); }
+  $('sites').querySelector('.t').textContent = TB[id] || id === 'transit' ? 'Fly to (above)' : 'Warp to a landing site, above';
 }
 // other worlds have no surface data yet: you can fly down to a floor (ISS height at Earth) but not land
+// ---- cruise drive (H): fast flight between worlds without the warp. The speed follows the distance to the nearest
+// surface (about a third of it per second, up to 30 × light), so it races across empty space and slows by itself as a
+// world gets close; it drops out ~25 km above the nearest surface (or the cloud deck). W / S set the throttle.
+// Fly near another world and it becomes the one you are at (gravity, HUD, landing), with no jump.
+const CR = { on: false, v: 0, thr: 0.6, chkT: 0, near: null };
+const C_MAX = 30 * 299792458, SUN_R = 6.957e8;
+const _iq = new THREE.Quaternion();
+const fromScene = v => { _iq.copy(starGroup.quaternion).invert(); _sv.set(v[0], v[1], v[2]).applyQuaternion(_iq); return [_sv.x, _sv.y, _sv.z]; };
+function bodyRel(id){ const h = id === 'sun' ? [0, 0, 0] : SP.H[id], o = SP.obs; return toScene(eclToEq([(h[0] - o[0]) * AU, (h[1] - o[1]) * AU, (h[2] - o[2]) * AU])); }
+// the nearest surface (or cloud tops) of every world and the Sun: [id, metres above it, metres above the current world]
+function nearSurface(){
+  const alt = v3.len(S.pos) - R, gh = BODY.id === TERR ? groundAt(v3.norm(S.pos)) : null;
+  const here = alt - (gh !== null ? gh : BODY.id === TERR ? TB[TERR].hmax : 0); let best = [BODY.id, here];
+  if (!SP.ready || BODY.id === 'transit' || !SP.obs) return [best[0], best[1], here];
+  for (const id of SP.ORDER.concat('sun')){ if (id === BODY.id) continue;
+    const rr = id === 'sun' ? SUN_R : SP.BODIES[id].R, d = v3.len(v3.sub(bodyRel(id), S.pos)) - rr; if (d < best[1]) best = [id, d]; }
+  return [best[0], best[1], here];
+}
+// make another world the one you are at, keeping exactly where you are, how you move and which way you face
+function spRebase(id){
+  if (!SP.BODIES[id] || id === BODY.id) return;
+  const p = fromScene(S.pos), v = fromScene(S.vel), a = SP.H[BODY.id], b = SP.H[id], off = eclToEq([(a[0] - b[0]) * AU, (a[1] - b[1]) * AU, (a[2] - b[2]) * AU]);
+  _iq.copy(starGroup.quaternion).invert(); const qI = _iq.clone().multiply(S.q), cI = _iq.clone().multiply(camQ);
+  apOff(); setBody(id);
+  S.pos = toScene(v3.add(p, off)); S.vel = toScene(v); S.q.copy(starGroup.quaternion).multiply(qI); camQ.copy(starGroup.quaternion).multiply(cI);
+  S.agl = v3.len(S.pos) - R;
+  banner(SP.BODIES[id].name.toUpperCase(), `${fmtD(S.agl)} up · now in ${SP.BODIES[id].name}'s gravity${TB[id] ? ' · landable' : ''}`, 2.6);
+}
+function cruiseToggle(){
+  if (A.on || !SP.ready || SP.warp.phase !== 'off' || S.crashed) return;
+  if (CR.on){ cruiseOff('H to engage again'); return; }
+  const [nid, dS] = nearSurface(), floor = nid === 'sun' ? 5e8 : Math.max(25000, (SP.BODIES[nid] && SP.BODIES[nid].deck || 0) + 25000);
+  if (S.landed || S.roll || dS < floor * 1.2){ banner('CRUISE DRIVE', `climb above ${fmtD(floor * 1.2)} first`, 2); return; }
+  apOff(); CR.on = true; CR.v = Math.max(v3.len(S.vel), 500); S.gearDown = false;
+  banner('CRUISE DRIVE', 'W / S throttle · steer with the mouse · slows by itself near a world · H to drop out', 3);
+}
+function cruiseOff(why){ if (!CR.on) return; CR.on = false; const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q);
+  S.vel = v3.mul([fw.x, fw.y, fw.z], Math.min(CR.v, 1500)); WS.spd = 0; spFx(0); banner('CRUISE OFF', why, 2.2); }
+function cruiseStep(dt){
+  const k = keys; S.w.lerp(cmd, Math.min(1, dt * 5)); S.heat = 0;
+  S.q.multiply(_qc.setFromEuler(_eu.set(S.w.x * dt, S.w.y * dt, S.w.z * dt, 'XYZ'))).normalize();
+  CR.thr = Math.max(0.05, Math.min(1, CR.thr + ((k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0)) * dt * 0.6));
+  const [nid, dS, here] = nearSurface(), floor = nid === 'sun' ? 5e8 : Math.max(25000, (SP.BODIES[nid] && SP.BODIES[nid].deck || 0) + 25000);
+  const vT = CR.thr * Math.min(C_MAX, Math.max(3000, (dS - floor * 0.8) / 3));
+  CR.v += (vT - CR.v) * Math.min(1, dt * (vT < CR.v ? 4 : 0.9));
+  const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q); S.vel = v3.mul([fw.x, fw.y, fw.z], CR.v); S.pos = v3.add(S.pos, v3.mul(S.vel, dt));
+  S.thrust = 0.35 + 0.65 * CR.thr; S.vs = v3.dot(S.vel, v3.norm(S.pos)); S.agl = here;
+  WS.spd = CR.v > 2e5 ? Math.min(2600, 400 * Math.log10(CR.v / 2e5) + 200) : 0; spFx(CR.v > 2e5 ? Math.min(0.28, 0.1 * Math.log10(CR.v / 2e5)) : 0);
+  CR.near = [nid, dS];
+  if (nid !== BODY.id && nid !== 'sun' && SP.BODIES[nid] && !SP.BODIES[nid].craft && dS < 0.7 * here) spRebase(nid);
+  if (dS < floor) cruiseOff(`${nid === 'sun' ? 'the Sun' : SP.BODIES[nid].name} ahead · ${fmtD(dS)}`);
+}
 function spDeck(){
-  const b = SP.BODIES[BODY.id]; if (!b || !b.deck) return;
+  const b = SP.BODIES[BODY.id]; if (!b || !b.deck || b.gas) return;
   const r = v3.len(S.pos), min = R + b.deck; S.agl = r - R;
   if (r < min){ const u = v3.norm(S.pos), vn = v3.dot(S.vel, u); S.pos = v3.mul(u, min); if (vn < 0) S.vel = v3.sub(S.vel, v3.mul(u, vn));
     if (!SP.deckT || performance.now() - SP.deckT > 7000){ SP.deckT = performance.now();
-      banner('LOWEST ORBIT', `${b.name} has no surface data here yet, so no landing (ROADMAP phase C) · Mars is landable · M: map`, 3.2); } }
+      banner('LOWEST ORBIT', `${b.name}'s surface is not loaded yet · Mars and the Moon are landable · M: map`, 3.2); } }
 }
 // a frame away from Mars (or in warp): light, exposure, the Sun, the globes, the map, the HUD
 function spFrame(dt, sd, up){
-  const inWarp = BODY.id === 'transit', r = Math.hypot(...(SP.obs || [1.524, 0, 0])), flux = (1.524 / r) ** 2;
+  const inWarp = BODY.id === 'transit', r = inWarp || !SP.obs ? Math.hypot(...(SP.obs || [1.524, 0, 0])) : Math.max(0.0047, v3.len(v3.sub(bodyRel('sun'), S.pos)) / AU), flux = (1.524 / r) ** 2;
   let lit = 1; if (!inWarp){ const b = v3.dot(S.pos, sd), c = v3.dot(S.pos, S.pos) - R * R; if (b < 0 && b * b > c) lit = 0; }    // in the world's shadow
   sunLight.position.set(sd[0] * 1000, sd[1] * 1000, sd[2] * 1000); sunLight.target.position.set(0, 0, 0); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
   sunLight.intensity = 22 * 0.11 * Math.PI * flux * lit * (inWarp ? 0.4 : 1); sunLight.color.setRGB(1, 0.98, 0.95);
@@ -3160,13 +3514,13 @@ function spFlash(){ const f = $('warpFlash'); f.classList.add('on'); requestAnim
 function spWarp(to, site){
   const W = SP.warp; if (W.phase !== 'off' || !SP.BODIES[to]) return;
   if (A.on){ banner('BOARD THE SHIP FIRST', 'walk back to the ship and press E · then M to pick a world', 2.6); return; }
-  if (to === BODY.id){ if (site && to === 'mars') goTo(site); else banner('YOU ARE AT ' + SP.BODIES[to].name.toUpperCase(), 'pick another world', 1.8); return; }
+  if (to === BODY.id){ if (site && TB[to]) goTo(site); else banner('YOU ARE AT ' + SP.BODIES[to].name.toUpperCase(), 'pick another world', 1.8); return; }
   if (S.crashed) return;
   apOff(); S.roll = false; spMap(false); if (document.pointerLockElement) document.exitPointerLock();
   const a = SP.H[BODY.id], b = SP.H[to];
   Object.assign(W, { to, site: site || null, from: BODY.id, t: 0, q0: S.q.clone(), v: 0, au: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) });
   W.dur = Math.min(9, 3.6 + 1.5 * Math.log2(1 + W.au * 4));
-  W.phase = BODY.id === 'mars' && v3.len(S.pos) - R < 35000 ? 'climb' : 'align';
+  W.phase = BODY.id === TERR && v3.len(S.pos) - R < 35000 ? 'climb' : 'align';
   S.landed = false; S.gearDown = false;
   banner('WARP TO ' + SP.BODIES[to].name.toUpperCase(), `${W.au < 0.01 ? Math.round(W.au * AU / 1000).toLocaleString('en') + ' km' : W.au.toFixed(2) + ' AU'} · ${W.phase === 'climb' ? 'climbing out of the air first' : 'turning to the target'}`, 2.6);
 }
@@ -3199,7 +3553,7 @@ function spWarpStep(dt){
 }
 function spArrive(to, site){
   setBody(to);
-  if (to === 'mars' && site){ const ph = SP.warp.phase; SP.warp.phase = 'off'; goTo(site); SP.warp.phase = ph; return; }
+  if (TB[to] && site){ const ph = SP.warp.phase; SP.warp.phase = 'off'; goTo(site); SP.warp.phase = ph; return; }
   // out on the sunlit side, a little above the equator, looking at the world past the ship
   const sd = sunDir(), north = toScene([0, 0, 1]), side = v3.norm(vcross(sd, north)), b = SP.BODIES[to];
   const dir = v3.norm(v3.add(v3.add(v3.mul(sd, 0.55), v3.mul(side, 0.8)), v3.mul(north, 0.15)));
@@ -3226,7 +3580,7 @@ function spHud(){
   const b = SP.BODIES[BODY.id], alt = v3.len(S.pos) - R, r = Math.hypot(...SP.obs), toE = BODY.id === 'earth' ? null : Math.hypot(...SP.H.earth.map((v, i) => v - SP.obs[i]));
   $('place').textContent = W.phase !== 'off' ? `Warp to ${SP.BODIES[W.to].name} · ${W.phase === 'climb' ? 'climbing out' : W.phase === 'align' ? 'turning to the target' : W.phase === 'charge' ? 'charging' : 'arriving'}` : `${b.name} · ${b.craft ? 'alongside' : 'orbit'}`;
   $('alt').innerHTML = fmtD(alt) + ' <span class="k" style="font-size:14px">altitude</span>';
-  row([['speed', fmtD(v3.len(S.vel)).replace(' m', ' m/s').replace(' km', ' km/s')], ['gravity', (MU / (v3.len(S.pos) ** 2)).toFixed(2) + ' m/s²'],
+  row([...(HZ.msg ? [['', `<span class="warn">${HZ.msg}</span>`]] : []), ...(CR.on ? [['cruise', `${Math.round(CR.thr * 100)} % · ${CR.near ? (CR.near[0] === 'sun' ? 'Sun' : SP.BODIES[CR.near[0]].name) + ' ' + fmtD(CR.near[1]) : ''}`]] : []), ['speed', fmtV(v3.len(S.vel))], ['gravity', (MU / (v3.len(S.pos) ** 2)).toFixed(2) + ' m/s²'],
     ['from the Sun', r.toFixed(3) + ' AU'], ['sunlight', `${(100 / (r * r)).toFixed(0)} % of Earth’s`],
     ...(toE ? [['Earth', `${toE < 0.01 ? Math.round(toE * AU / 1000).toLocaleString('en') + ' km' : toE.toFixed(2) + ' AU'} · signal ${lightT(toE)}`]] : []),
     ['mode', S.assist ? 'flight assist' : 'newtonian'],
@@ -3326,7 +3680,7 @@ function spList(){
     return `<button data-id="${id}" class="${id === MAP.sel ? 'sel' : ''} ${id === here ? 'here' : ''}"><span><b>${i < 9 ? i + 1 : '·'}</b> ${b.name}</span><span>${id === here ? 'you are here' : d < 0.01 ? Math.round(d * AU / 1000).toLocaleString('en') + ' km' : d.toFixed(2) + ' AU'}</span></button>`; }).join('');
   for (const bt of $('spList').querySelectorAll('button')){ bt.onclick = () => spSelect(bt.dataset.id); bt.ondblclick = () => { spSelect(bt.dataset.id); spWarpSel(); }; }
   const s = MAP.sel && SP.BODIES[MAP.sel];
-  $('spInfo').innerHTML = s ? `<b>${s.name}</b> · ${s.craft ? `spacecraft · ${Math.hypot(...SP.H[MAP.sel]).toFixed(1)} AU from the Sun` : (s.R / 1000).toLocaleString('en', { maximumFractionDigits: 0 }) + ' km radius'}<br>${s.note}<br><span style="color:var(--dim)">${MAP.sel === 'mars' ? 'You can land here.' : s.craft ? `Fly alongside it. ${lightT(Math.hypot(...SP.H[MAP.sel].map((v, i) => v - SP.H.earth[i])))} from Earth at light speed.` : 'Orbit only for now (no surface data yet).'}</span>` : 'Pick a world: click it, or press 1-9.';
+  $('spInfo').innerHTML = s ? `<b>${s.name}</b> · ${s.craft ? `spacecraft · ${Math.hypot(...SP.H[MAP.sel]).toFixed(1)} AU from the Sun` : (s.R / 1000).toLocaleString('en', { maximumFractionDigits: 0 }) + ' km radius'}<br>${s.note}<br><span style="color:var(--dim)">${TB[MAP.sel] ? 'You can land here.' : s.craft ? `Fly alongside it. ${lightT(Math.hypot(...SP.H[MAP.sel].map((v, i) => v - SP.H.earth[i])))} from Earth at light speed.` : 'Orbit only for now (no surface data yet).'}</span>` : 'Pick a world: click it, or press 1-9.';
   $('spGo').textContent = s ? (MAP.sel === here ? 'You are here' : `Warp to ${s.name}  ⏎`) : 'Warp';
 }
 function spSelect(id){ MAP.sel = id; if (SP.BODIES[id] && SP.BODIES[id].craft) MAP.dist = Math.max(MAP.dist, 300); spList(); }   // the probes are far out: zoom out
@@ -3440,7 +3794,7 @@ function spMap(open){
     sc.add(g); SP.ldSphere = g; }
 }
 SP.ready = true; SP.update(MT ? MT.dt : 0);
-window.__mx = { SP, spWarp, spMap, setBody, BODY: () => BODY, AP, apToggle, apEngage, apRel, SKY,starGroup, net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
+window.__mx = { setTime: ms => { timeOffset = ms; tickTime(); }, shipDie, HZ, CR, DIE, SP, spWarp, spMap, setBody, BODY: () => BODY, AP, apToggle, apEngage, apRel, SKY,starGroup, net: NET, hostRoom, joinRoom, S, A, roots, renderer, camera, ship, rig, CK, camPos, groundAt, goTo, PLACES, keys, run, face: faceDir, exitShip, tryBoard, mouse: (dx, dy) => { mouseDX += dx; mouseDY += dy; }, setSun: l => { sunOverride = l; sunLon = l; }, marsTime: () => MT, THREE, scene, AF, dirLatLon, fp: () => ({ fpN, count: fpMesh.count, first: Array.from(fpPos.slice(0, 3)) }), stats: () => ({ drawn, nodesLive, queue: queue.length, inflight, workersReady, ms: emaMs, pix: pixScale }) };
 </script>
 </body>
 </html>
